@@ -28,7 +28,7 @@ python3 scripts/export_legacy.py --postgres restored_copy --socket /path/to/sock
 ```
 
 4. 出力列、対象件数、投稿者、メディアを非公開で照合する。運営者に対応するユーザーIDを確定し、ローカルの環境変数 `IMPORT_OWNER_ID` に設定する。以前のログイン情報やメールから推定しない。
-5. 他の書き込みを止め、`bin/blog check-import` を実行する。空の開発DBにスキーマを用意し、取り込みを最後にロールバックする。入力ディレクトリは読取専用。既存データと完全一致なら unchanged、相違なら中止する。
+5. 他の書き込みを止め、`bin/blog check-import` を実行する。空の開発DBにスキーマを用意し、取り込みを最後にロールバックする。入力ディレクトリは読取専用。取り込みは実行者のUIDとGIDを使用する。ディレクトリは0700、ファイルは0600を維持し、DockerとOSの権限マッピングを確認する。既存データと完全一致なら unchanged、相違なら中止する。
 6. 照合後のみ `bin/blog apply-import` を実行する。新規取り込みは1トランザクション。採番を調整する。同じ入力で再実行し、unchanged になることを確認する。結果が異なる場合は切替を中止する。移行先で執筆を始めた後の再取り込みには使わない。
 7. `bin/blog up` で記事・著者・タグの直リンク、プロフィール、コメントの帰属、日時と画像を確認する。画像は[APIの条件](api-reference.md)で変換される。元ファイル、アニメーション、メタデータ、過去のアップロードパスは配信しない。検証後の中間ファイルは組織の非公開データ保持方針に沿って扱う。
 
@@ -36,4 +36,4 @@ python3 scripts/export_legacy.py --postgres restored_copy --socket /path/to/sock
 
 - 原本とスナップショットはそのまま保持する。取り込み失敗時には不正な関連や形式、画像をコピー上で調べる。機密データや失敗行をIssueに転記しない。
 - 取り込み後の不一致は開発環境を停止し、変更後のDBも保全する。確認済みのバックアップから別の空DBへ復元して件数・関連を照合する。原本への逆書き込みや既存DBの初期化は行わない。
-- 自動検査は `tests/test_legacy_export.py`、`apps/backend/spec/services/legacy_import_spec.rb` と `bin/blog verify-backend`。合成入力で重複防止、ID・関連・時刻、再実行、欠落時のロールバック、次の投稿、別DBでの復元を検査する。実データの有無、総数、画像の欠落率は未確認。PostgreSQLの旧DB抽出コマンドは単体試験で接続を置き換える。
+- 自動検査は `tests/test_legacy_export.py`、`apps/backend/spec/services/legacy_import_spec.rb` と `bin/blog verify-backend`。合成入力で重複防止、ID・関連・時刻、再実行、欠落時のロールバック、次の投稿、別DBでの復元、非公開のファイルを使った実際の取り込みコマンドを検査する。実データの有無、総数、画像の欠落率は未確認。PostgreSQLの旧DB抽出コマンドは単体試験で接続を置き換える。

@@ -2,6 +2,8 @@
 """Local development and disposable verification, without a shared .env file."""
 from pathlib import Path
 import hashlib
+import json
+import tempfile
 import os
 import secrets
 import subprocess
@@ -72,6 +74,7 @@ class Stack:
         self.test("bundle", "exec", "rubocop")
         self.test("bundle", "exec", "brakeman", "--no-pager", "-q")
         self.restore_check()
+        self.verify_private_snapshot()
 
     def restore_check(self):
         def pg(*cmd, **kwargs):
@@ -95,6 +98,34 @@ class Stack:
             sys.exit("Backup verification failed.")
         print("Restore and relationship comparison passed.")
 
+    def verify_private_snapshot(self):
+        # Run the same command as the operator with 0700 directory and 0600 snapshot.
+        self.rails("bin/rails", "db:prepare")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            tables = {key: [] for key in ("articles", "tags", "taggings", "likes", "relationships", "comments")}
+            tables["users"] = [{"id": 1, "username": "移行確認", "image": None, "profile": "",
+                                "created_at": "2019-01-01 00:00:00", "updated_at": "2019-01-01 00:00:00"}]
+            snapshot = root / "snapshot.json"
+            snapshot.write_text(json.dumps({"format": 1, "tables": tables}))
+            snapshot.chmod(0o600)
+            for mode, state in (("check", "checked"), ("apply", "imported"), ("apply", "unchanged")):
+                self.run_import(root, "1", mode, state)
+
+    def run_import(self, root, owner, mode, expected=None):
+        self.env.update(IMPORT_OWNER_ID=owner, IMPORT_MODE=mode, SECRET_KEY_BASE=secrets.token_hex(64))
+        result = self.compose("run", "--rm", "-T", "--no-deps", "--user", f"{os.getuid()}:{os.getgid()}",
+                              "-v", str(root) + ":/migration:ro", "-e", "HOME=/tmp", "-e", "SECRET_KEY_BASE",
+                              "-e", "IMPORT_OWNER_ID", "-e", "IMPORT_MODE", "backend",
+                              "bin/rails", "runner", "script/import.rb", stdout=subprocess.PIPE)
+        if expected and ("Import status: " + expected).encode() not in result.stdout:
+            sys.exit("Unexpected import result.")
+        for status in ("checked", "imported", "unchanged"):
+            if ("Import status: " + status).encode() in result.stdout:
+                print("Import status:", status)
+                return
+        sys.exit("Unable to confirm import result.")
+
     def import_snapshot(self, action):
         root = LOCAL / "migration"
         owner = os.environ.get("IMPORT_OWNER_ID", "")
@@ -105,10 +136,7 @@ class Stack:
         self.compose("build", "backend")
         self.db()
         self.rails("bin/rails", "db:prepare")
-        self.env.update(IMPORT_OWNER_ID=owner, IMPORT_MODE=action.split("-")[0])
-        self.compose("run", "--rm", "-T", "--no-deps", "-v", str(root) + ":/migration:ro",
-                     "-e", "IMPORT_OWNER_ID", "-e", "IMPORT_MODE", "backend",
-                     "bin/rails", "runner", "script/import.rb")
+        self.run_import(root, owner, action.split("-")[0])
 
     def audit(self):
         self.compose("build", "audit")
