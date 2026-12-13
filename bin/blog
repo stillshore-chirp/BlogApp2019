@@ -190,6 +190,11 @@ class Stack:
         self.compose("build", "backend")
         self.db()
         self.prepare("test")
+        generated = self.rails("bin/rails", "runner",
+                               "ActiveRecord::SchemaDumper.dump(ActiveRecord::Base.connection_pool, $stdout)",
+                               mode="test", stdout=subprocess.PIPE).stdout
+        if generated != (ROOT / "apps/backend/db/schema.rb").read_bytes():
+            sys.exit("Schema differs from fresh migrations.")
         self.test("bin/rails", "zeitwerk:check")
         self.rails("bin/rails", "runner", "spec/support/check_routes.rb", mode="test",
                    input=(ROOT / "docs/openapi.json").read_bytes())

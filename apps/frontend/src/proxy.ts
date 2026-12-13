@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { transportHeaders } from "./lib/origin";
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -23,6 +24,7 @@ export function proxy(request: NextRequest) {
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);
   const result = NextResponse.next({ request: { headers } });
+  transportHeaders(result.headers);
   result.headers.set("Content-Security-Policy", policy);
   result.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   result.headers.set("X-Content-Type-Options", "nosniff");

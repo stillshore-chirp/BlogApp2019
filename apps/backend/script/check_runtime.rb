@@ -11,6 +11,7 @@ restricted = db.select_value(<<~SQL)
     AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'blog_migrate' AND rolcanlogin)
     AND has_table_privilege('articles', 'INSERT')
     AND has_table_privilege('comments', 'INSERT')
+    AND has_table_privilege('request_counters', 'UPDATE')
     AND has_sequence_privilege('articles_id_seq', 'USAGE')
   FROM pg_roles WHERE rolname = current_user
 SQL

@@ -1,6 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Blog", type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+  after { travel_back }
+
   def json = response.parsed_body
   def csrf = { "X-CSRF-Token" => @csrf }
   def challenge
@@ -155,11 +158,34 @@ RSpec.describe "Blog", type: :request do
   end
 
   it "throttles repeated login attempts" do
+    travel_to(Time.utc(2026, 1, 1, 0, 0, 1))
     11.times do
       challenge
       post "/api/session", params: { credential: "" }, headers: csrf, as: :json
     end
     expect(response).to have_http_status(:too_many_requests)
+    travel 1.minute
+    challenge
+    post "/api/session", params: { credential: "" }, headers: csrf, as: :json
+    expect(response).to have_http_status(:forbidden)
+  end
+
+  it "shares counters across stores, rotates windows and ignores untrusted client headers" do
+    request = Rack::Request.new("HTTP_X_BLOG_CLIENT_IP" => "127.0.0.1")
+    expect(BlogRateLimits.client(request)).to eq("local")
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("BLOG_TRUST_PROXY").and_return("1")
+    expect(BlogRateLimits.client(request)).to eq("127.0.0.1")
+    expect(BlogRateLimits.client(Rack::Request.new({}))).to eq("unknown")
+    first = BlogRateLimits.new
+    second = BlogRateLimits.new
+    expect(first.increment("one", 1, expires_in: 5)).to eq(1)
+    expect(second.increment("one", 1, expires_in: 5)).to eq(2)
+    expect(second.increment("two", 1, expires_in: 5)).to eq(1)
+    expect(RequestCounter.pluck(:bucket)).to all(match(/\A[0-9a-f]{64}\z/))
+    RequestCounter.update_all(expires_at: 1.minute.ago)
+    expect(first.increment("one", 1, expires_in: 5)).to eq(1)
+    expect(RequestCounter.count).to eq(1)
   end
 
   it "supports tags, filters and owner-only Markdown editing" do
