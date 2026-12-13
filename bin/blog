@@ -94,9 +94,18 @@ class Stack:
         self.compose("exec", "-T", "frontend", "node", "--input-type=module",
                      input=(ROOT / "scripts/check_production.mjs").read_bytes())
 
+    def api_schema(self):
+        output = self.compose("run", "--rm", "-T", "--no-deps", "checks",
+                              "node", "scripts/openapi.mjs", stdout=subprocess.PIPE).stdout
+        if json.loads(output).get("openapi") != "3.1.0":
+            sys.exit("Unable to generate API responses.")
+        return output
+
     def verify_web(self):
         self.compose("build", "checks", "frontend")
         self.compose("run", "--rm", "-T", "--no-deps", "checks")
+        if self.api_schema() != (ROOT / "docs/openapi.json").read_bytes():
+            sys.exit("API responses changed. Run bin/blog export-api and review the diff.")
 
     def browser(self):
         self.env["BLOG_LOCAL_LOGIN"] = secrets.token_hex(32)
@@ -121,6 +130,8 @@ class Stack:
         self.db()
         self.test("bin/rails", "db:create", "db:migrate")
         self.test("bin/rails", "zeitwerk:check")
+        self.rails("bin/rails", "runner", "spec/support/check_routes.rb", mode="test",
+                   input=(ROOT / "docs/openapi.json").read_bytes())
         self.test("bundle", "exec", "rspec")
         self.test("bundle", "exec", "rubocop")
         self.test("bundle", "exec", "brakeman", "--no-pager", "-q")
@@ -200,11 +211,14 @@ def main(action):
     if action == "enable-local":
         private_key(LOGIN_KEY)
         print("Restart with bin/blog up. Keep .local/login.key private.")
-    elif action in ("verify-backend", "audit", "verify-web", "verify-browser", "verify-production"):
+    elif action in ("verify-backend", "audit", "verify-web", "verify-browser", "verify-production", "export-api"):
         stack = Stack(isolated=True)
         try:
             if action == "verify-backend":
                 stack.verify_backend()
+            elif action == "export-api":
+                stack.compose("build", "checks")
+                (ROOT / "docs/openapi.json").write_bytes(stack.api_schema())
             elif action == "verify-production":
                 stack.verify_production()
             elif action == "verify-web":
@@ -235,7 +249,7 @@ def main(action):
         else:
             stack.compose("ps", "--format", "{{.Service}} {{.State}} {{.Health}}")
     else:
-        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import | verify-web | verify-browser | verify-production")
+        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import | verify-web | verify-browser | verify-production | export-api")
 
 
 if __name__ == "__main__":

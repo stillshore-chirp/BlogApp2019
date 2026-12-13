@@ -1,5 +1,6 @@
 ENV["RAILS_ENV"] = "test"
 abort "Test database must be isolated" if ENV.key?("DATABASE_URL")
+require_relative "support/line_coverage"
 require_relative "../config/environment"
 require "rspec/rails"
 
