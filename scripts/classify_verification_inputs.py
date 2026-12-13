@@ -22,7 +22,7 @@ DEPENDENCIES = {"Gemfile", "Gemfile.lock", "package.json", "package-lock.json",
                 "yarn.lock", "requirements-agent-harness.txt", "Dockerfile"}
 
 
-def classify(paths: list[str], *, full: bool = False) -> set[str]:
+def classify(paths: list[str], *, full: bool = False, retired: frozenset[str] = frozenset()) -> set[str]:
     selected = set(REQUIRED)
     if full:
         selected.update(CHECKS - {"dependency_review"})
@@ -32,7 +32,9 @@ def classify(paths: list[str], *, full: bool = False) -> set[str]:
             raise ValueError("Invalid path in diff")
         if path.name in DEPENDENCIES or name == ".github/dependabot.yml":
             selected.add("dependency_review")
-        if name in {"compose.production-check.yaml", "scripts/check_production.mjs"}:
+        if name in retired:
+            selected.update(CHECKS - {"dependency_review"})
+        elif name in {"compose.production-check.yaml", "scripts/check_production.mjs"}:
             selected.add("production")
         elif name in WORKFLOW_FILES or name.startswith((".github/workflows/", ".github/actions/")):
             selected.update(CHECKS - {"dependency_review"})
@@ -61,15 +63,29 @@ def classify(paths: list[str], *, full: bool = False) -> set[str]:
     return selected
 
 
-def changed_paths(base: str, head: str) -> list[str]:
+def changed_paths(base: str, head: str, *, deleted_only: bool = False) -> list[str]:
     import re
     if not all(re.fullmatch("[0-9a-f]{40}", rev) for rev in (base, head)):
         raise ValueError("Missing revision")
     raw = subprocess.run(
-        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...{head}", "--"],
+        ["git", "diff", "--no-renames", "--name-only", "-z",
+         *(["--diff-filter=D"] if deleted_only else []), f"{base}...{head}", "--"],
         capture_output=True, check=True,
     ).stdout
     return [name.decode("utf-8") for name in raw.split(b"\0") if name]
+
+
+def retired_paths(base: str, head: str) -> frozenset[str]:
+    # Only the removal of the original root application can use this exception.
+    # New or renamed destinations still need an explicit classification.
+    deleted = set(changed_paths(base, head, deleted_only=True))
+    if not {"Gemfile", "config.ru", "yarn.lock"} <= deleted:
+        return frozenset()
+    original = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", "49456c265ee460cb17b6790d3eb2ee8046d84d81"],
+        check=True, capture_output=True,
+    ).stdout
+    return frozenset(name.decode("utf-8") for name in original.split(b"\0") if name) & deleted
 
 
 def verify(selected: set[str], results: dict) -> bool:
@@ -99,7 +115,8 @@ def main() -> int:
         parser.error("Use either --full or --base and --head")
     try:
         paths = [] if args.full else changed_paths(args.base or "", args.head or "")
-        selected = classify(paths, full=args.full)
+        retired = frozenset() if args.full else retired_paths(args.base, args.head)
+        selected = classify(paths, full=args.full, retired=retired)
     except (ValueError, subprocess.CalledProcessError):
         print("Unable to classify all changes. Check revisions and path rules.", file=sys.stderr)
         return 1

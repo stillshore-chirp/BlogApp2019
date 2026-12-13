@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from scripts.classify_verification_inputs import (
-    REQUIRED, CHECKS, changed_paths, classify, verify,
+    REQUIRED, CHECKS, changed_paths, classify, retired_paths, verify,
 )
 
 
@@ -81,6 +81,25 @@ def test_both_sides_of_a_rename(monkeypatch):
 def test_missing_base_is_not_an_empty_diff():
     with pytest.raises(ValueError):
         changed_paths("", "a"*40)
+
+
+def test_only_deleted_original_paths_select_full_retirement_gates(monkeypatch):
+    def run(argv, **kwargs):
+        assert kwargs["check"]
+        if argv[1] == "diff":
+            assert "--diff-filter=D" in argv
+            data = b"Gemfile\0config.ru\0yarn.lock\0app/old.rb\0unknown.txt\0"
+        else:
+            assert argv[1] == "ls-tree"
+            data = b"app/old.rb\0app/live.rb\0"
+        return subprocess.CompletedProcess(argv, 0, stdout=data)
+    monkeypatch.setattr(subprocess, "run", run)
+    retired = retired_paths("a"*40, "b"*40)
+    assert retired == {"app/old.rb"}
+    assert classify(["app/old.rb"], retired=retired) == REQUIRED | CHECKS - {"dependency_review"}
+    for name in ["app/new.rb", "app/live.rb", "unknown.txt"]:
+        with pytest.raises(ValueError):
+            classify([name], retired=retired)
 
 
 def test_partial_results_block():

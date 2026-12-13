@@ -68,3 +68,11 @@ test-results/
 *.tsbuildinfo
 coverage/
 apps/frontend/next-env.d.ts
+
+# Local metadata and retired runtime data
+.DS_Store
+*.swp
+/db/*.sqlite3-*
+/log/
+/storage/
+/tmp/
