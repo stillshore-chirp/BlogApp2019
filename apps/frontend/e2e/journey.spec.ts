@@ -130,9 +130,52 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
       })
       .then((data) => Buffer.from(data, "base64")),
   });
-  await page.getByRole("tab", { name: "プレビュー" }).click();
+  const composeTab = page.getByRole("tab", { name: "記述" });
+  const previewTab = page.getByRole("tab", { name: "プレビュー" });
+  await previewTab.click();
   await expect(heading("手帖を開く")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "プレビュー" })).toBeFocused();
+  await expect(previewTab).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(composeTab).toBeFocused();
+  await expect(composeTab).toHaveAttribute("aria-selected", "true");
+  await page.route(
+    "**/api/preview",
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: "本文を確認してください。" },
+      }),
+    { times: 1 },
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "本文を確認",
+  );
+  await expect(composeTab).toBeFocused();
+  await expect(page.getByLabel("本文", { exact: true })).toHaveValue(body);
+  const response = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/preview",
+    async (route) => {
+      await response.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("ArrowRight");
+  try {
+    await expect(previewTab).toBeDisabled();
+    if (screen === "desktop") await link("新規記事作成").focus();
+  } finally {
+    response.resolve();
+  }
+  await expect(previewTab).toBeEnabled();
+  await expect(previewTab).toHaveAttribute("aria-selected", "true");
+  if (screen === "desktop") {
+    await expect(link("新規記事作成")).toBeFocused();
+    await previewTab.click();
+  }
+  await expect(previewTab).toBeFocused();
   await capture(page, "05-preview");
   await access("editor");
   await page.route(

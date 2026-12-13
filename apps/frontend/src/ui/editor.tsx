@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useRef } from "react";
+import { useLayoutEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 import { write, FormFailure } from "@/lib/client";
@@ -51,15 +51,33 @@ export function Editor({ article }: { article?: Detail }) {
   const target = article ? "articles/" + article.id : "articles";
   const compose = useRef<HTMLButtonElement>(null),
     previewTab = useRef<HTMLButtonElement>(null);
+  const switching = useRef(false);
+  useLayoutEffect(() => {
+    // The fieldset must be enabled before its tabs can receive focus.
+    if (pending || !switching.current) return;
+    switching.current = false;
+    const active = document.activeElement;
+    if (
+      active === document.body ||
+      active === compose.current ||
+      active === previewTab.current
+    ) {
+      (html === null ? compose : previewTab).current?.focus();
+    }
+  }, [pending, html, error]);
+
   function select(writeMode: boolean) {
     if (writeMode) {
       setHtml(null);
       compose.current?.focus();
-    } else
+    } else if (html !== null) {
+      previewTab.current?.focus();
+    } else {
       void run(async () => {
+        switching.current = true;
         setHtml((await write("preview", "POST", preview, { body })).html);
-        requestAnimationFrame(() => previewTab.current?.focus());
       });
+    }
   }
   return (
     <>
