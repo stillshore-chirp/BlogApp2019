@@ -1,0 +1,36 @@
+# ブログ API
+
+同一オリジンの `/api` 以下で提供する。入力と出力は原則JSON。画像投稿時はフォーム形式も使える。認証とCSRFについては[認証の仕組み](authentication.md)を参照する。モデル全体を返さず、次の公開項目に限定する。
+
+## 読み取り
+
+| GET | 結果 |
+|---|---|
+| `/articles` | 記事一覧。タグID `tag`、著者ID `user`、いいねした利用者ID `liked_by`、更新情報 `updates=1`、検索 `q`、コメント順 `order=comments` を組み合わせられる |
+| `/articles/:id` | 記事概要、変換済み本文 `html`、いいね数、投稿者付きのコメント一覧。運営者には `body`、`lock_version`、`liked` も返す |
+| `/tags` と `/tags/:id` | 件数順のタグ一覧。詳細は名前と説明HTML、運営者には編集用の説明も返す |
+| `/users` | 公開プロフィール一覧。`followers_of`、`following_of` による絞り込み |
+| `/users/:id` | プロフィール、記事・コメント・いいね・フォロー・フォロワーの件数とコメントのページ。運営者にはフォロー状態も返す |
+| `/images/:id` | 変換済みの静止画。WebP形式 |
+
+- 一覧は `{items, page, total}`。ページは1始まりで1ページ12件。記事は新着順、ユーザーのコメントは新着順、記事内のコメントは時系列順。
+- 公開プロフィールは `id, username, profile, image_id`。記事概要には `id, title, excerpt, author, tags, update_note, image_id, created_at, updated_at` がある。一覧には `like_count, comment_count` も含む。
+- コメントは `id, article_id, author, content, created_at`。時刻はISO 8601形式。画像のない場合は `image_id` が null。
+- 閲覧者に応じて表示項目が変わる。共有キャッシュへの保存は禁止。
+
+## 運営者の操作
+
+| 操作 | 入力と結果 |
+|---|---|
+| POST `/preview` | `body` を公開時と同じ処理で変換し `html` を返す |
+| POST `/articles`、PATCH `/articles/:id` | `article` 内に `title`（100文字）、`body`（2万文字）、`tag_list`（カンマ区切り20件まで）、`update_note`、`image`、`remove_image`。更新時は `lock_version` 必須。記事詳細を返す |
+| DELETE `/articles/:id` | トップレベルに `lock_version`。記事と関連コメント、いいね、タグの関連付け、表紙を削除 |
+| POST `/articles/:article_id/comments` | `comment.content`（500文字）。著者はログイン中の運営者。投稿結果を返す |
+| DELETE `/articles/:article_id/comments/:id` | 該当記事のコメントを削除 |
+| PATCH `/profile` | `profile` 内に `username`（100文字）、`profile`（150文字）、`image`、`remove_image`。更新したプロフィールを返す |
+| PATCH、DELETE `/tags/:id` | 更新は `tag.description`（2万文字）でタグ詳細を返す。削除時は記事を保持 |
+| POST、DELETE `/articles/:article_id/like`、`/users/:user_id/follow` | いいねとフォローの追加・取り消し。繰り返し可能 |
+
+画像はJPEG、PNG、GIF、WebPの15 MiBまで。2,400万画素かつ各辺12,000px以下。長辺1,600px以下、メタデータを除いた2 MiB以下の静止画として保存する。本文内の任意のHTML、リモート画像は表示しない。
+
+成功は原則200、記事・コメント作成は201、削除とリアクションは204。入力形式は400、ログインが必要な場合は401、認証・CSRF拒否は403、対象なしは404、競合は409、値の不備は422、頻度超過は429、認証鍵取得障害は503。エラーのJSONには `error` がある場合のみその文言を使う。競合時は入力を保全し、最新情報を確認する。書き込みを自動再送しない。

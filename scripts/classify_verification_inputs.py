@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 REQUIRED = {"security_text_scan"}
-CHECKS = {"governance", "workflow_contract", "dependency_review"}
+CHECKS = {"governance", "workflow_contract", "dependency_review", "backend", "backend_audit"}
 POLICY_FILES = {
     "AGENTS.md", "requirements-agent-harness.txt",
     ".github/pull_request_template.md", "docs/testing/index.md",
@@ -33,6 +33,13 @@ def classify(paths: list[str], *, full: bool = False) -> set[str]:
             selected.add("dependency_review")
         if name in WORKFLOW_FILES or name.startswith((".github/workflows/", ".github/actions/")):
             selected.update(CHECKS - {"dependency_review"})
+        elif name in {"bin/blog", "compose.yaml", "docs/api-reference.md", "docs/authentication.md"} or (
+                name.startswith("apps/backend/") and path.name != "AGENTS.md"):
+            selected.add("backend")
+            if path.name in DEPENDENCIES or name in {"bin/blog", "compose.yaml", "apps/backend/.ruby-version"}:
+                selected.add("backend_audit")
+            if name.startswith("docs/"):
+                selected.add("governance")
         elif (name in POLICY_FILES or path.name == "AGENTS.md"
               or name.startswith((".agents/", ".claude/", ".cursor/", ".codex/",
                                   ".github/ISSUE_TEMPLATE/", "scripts/", "tests/"))):

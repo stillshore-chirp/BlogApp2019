@@ -1,0 +1,9 @@
+.env*
+.bundle
+vendor
+log
+tmp
+coverage
+config/*.key
+config/credentials
+.git

@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:19.0-bookworm
+    environment:
+      POSTGRES_USER: blog
+      POSTGRES_PASSWORD: ${BLOG_DB_PASSWORD:?Run bin/blog first}
+      POSTGRES_DB: blog_development
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "blog", "-d", "blog_development"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+  audit:
+    build:
+      context: apps/backend
+      target: verification
+    profiles: [verification]
+  backend:
+    build: apps/backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${BLOG_DB_PASSWORD:?Run bin/blog first}
+      BLOG_LOCAL_LOGIN: ${BLOG_LOCAL_LOGIN:-}
+      BLOG_OWNER_EMAIL: ${BLOG_OWNER_EMAIL:-}
+      BLOG_OWNER_SUB: ${BLOG_OWNER_SUB:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    networks: [database, default]
+    healthcheck:
+      test: ["CMD", "ruby", "-rnet/http", "-e", "exit Net::HTTP.get_response(URI('http://localhost:3001/up')).is_a?(Net::HTTPSuccess) ? 0 : 1"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+networks:
+  database:
+    internal: true
+volumes:
+  database:

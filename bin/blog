@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Local development and disposable verification, without a shared .env file."""
+from pathlib import Path
+import hashlib
+import os
+import secrets
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+LOCAL = ROOT / ".local"
+DATABASE_KEY = LOCAL / "database.key"
+LOGIN_KEY = LOCAL / "login.key"
+PROJECT = "blog2019-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
+IDENTITY = ("GOOGLE_CLIENT_ID", "BLOG_OWNER_SUB", "BLOG_OWNER_EMAIL", "BLOG_LOCAL_LOGIN")
+
+
+def private_key(path):
+    LOCAL.mkdir(mode=0o700, exist_ok=True)
+    if LOCAL.is_symlink() or path.is_symlink():
+        sys.exit("Use a private local directory.")
+    if not path.exists():
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
+            stream.write(secrets.token_hex(32))
+    if path.stat().st_mode & 0o077:
+        sys.exit("Local key requires mode 0600.")
+    key = path.read_text().strip()
+    if len(key) != 64:
+        sys.exit("Unexpected local key format.")
+    return key
+
+
+class Stack:
+    def __init__(self, *, isolated=False):
+        self.env = dict(os.environ, COMPOSE_DISABLE_ENV_FILE="1")
+        for key in ("COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_PROJECT_NAME", "COMPOSE_ENV_FILES"):
+            self.env.pop(key, None)
+        self.project = PROJECT
+        if isolated:
+            self.project = "blog-check-" + secrets.token_hex(10)
+            self.env.update(BLOG_DB_PASSWORD=secrets.token_hex(32))
+            for key in IDENTITY:
+                self.env.pop(key, None)
+        else:
+            self.env["BLOG_DB_PASSWORD"] = private_key(DATABASE_KEY)
+            if LOGIN_KEY.exists():
+                if any(self.env.get(key) for key in IDENTITY):
+                    sys.exit("Use one login method at a time.")
+                self.env["BLOG_LOCAL_LOGIN"] = private_key(LOGIN_KEY)
+
+    def compose(self, *args, **kwargs):
+        return subprocess.run(["docker", "compose", "-f", "compose.yaml", "-p", self.project,
+                               *args], env=self.env, check=True, **kwargs)
+
+    def rails(self, *cmd, mode="development", **kwargs):
+        return self.compose("run", "--rm", "-T", "--no-deps", "-e", "RAILS_ENV=" + mode,
+                            "backend", *cmd, **kwargs)
+
+    def test(self, *cmd):
+        self.rails(*cmd, mode="test")
+
+    def db(self):
+        self.compose("up", "-d", "--wait", "db")
+
+    def verify_backend(self):
+        self.compose("build", "backend")
+        self.db()
+        self.test("bin/rails", "db:create", "db:migrate")
+        self.test("bin/rails", "zeitwerk:check")
+        self.test("bundle", "exec", "rspec")
+        self.test("bundle", "exec", "rubocop")
+        self.test("bundle", "exec", "brakeman", "--no-pager", "-q")
+        self.restore_check()
+
+    def restore_check(self):
+        def pg(*cmd, **kwargs):
+            return self.compose("exec", "-T", "db", *cmd, **kwargs)
+
+        # Only on a fresh disposable stack with a synthetic test database.
+        self.test("bin/rails", "runner", "spec/support/restore_sample.rb")
+        pg("createdb", "-U", "blog", "blog_verify_restore")
+        dump = pg("pg_dump", "-U", "blog", "-Fc", "blog_test", stdout=subprocess.PIPE).stdout
+        pg("pg_restore", "-U", "blog", "--exit-on-error", "-d", "blog_verify_restore", input=dump)
+        sql = """SELECT count(*), md5(string_agg(a.title || a.body || c.content || u.username ||
+                 t.name || md5(i.data), ',' ORDER BY a.id, c.id, t.id))
+                 FROM articles a JOIN users u ON a.user_id = u.id
+                 JOIN comments c ON c.article_id = a.id AND c.user_id = u.id
+                 JOIN images i ON i.id = a.image_id JOIN taggings g ON g.article_id = a.id
+                 JOIN tags t ON t.id = g.tag_id"""
+        results = [pg("psql", "-U", "blog", "-At", "-v", "ON_ERROR_STOP=1", "-d", name,
+                      "-c", sql, stdout=subprocess.PIPE).stdout
+                   for name in ("blog_test", "blog_verify_restore")]
+        if results[0] != results[1] or not results[0].startswith(b"1|"):
+            sys.exit("Backup verification failed.")
+        print("Restore and relationship comparison passed.")
+
+    def audit(self):
+        self.compose("build", "audit")
+        self.compose("run", "--rm", "-T", "--no-deps", "audit", "bundle", "exec",
+                     "bundle-audit", "check", "--update")
+
+
+def main(action):
+    os.umask(0o077)
+    if action == "enable-local":
+        private_key(LOGIN_KEY)
+        print("Restart with bin/blog up. Keep .local/login.key private.")
+    elif action in ("verify-backend", "audit"):
+        stack = Stack(isolated=True)
+        try:
+            if action == "verify-backend":
+                stack.verify_backend()
+            else:
+                stack.audit()
+        finally:
+            stack.compose("down", "--volumes", "--remove-orphans", "--rmi", "local")
+    elif action in ("up", "stop", "status"):
+        stack = Stack()
+        if action == "up":
+            stack.compose("build", "backend")
+            stack.db()
+            stack.rails("bin/rails", "db:prepare")
+            stack.compose("up", "-d", "--wait", "backend")
+        elif action == "stop":
+            stack.compose("stop")
+        else:
+            stack.compose("ps", "--format", "{{.Service}} {{.State}} {{.Health}}")
+    else:
+        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) == 2 else "")
+    except (OSError, subprocess.CalledProcessError):
+        sys.exit("Local operation failed. Check Docker availability and the failed step.")

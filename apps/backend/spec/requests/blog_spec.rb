@@ -1,0 +1,224 @@
+require "rails_helper"
+
+RSpec.describe "Blog", type: :request do
+  def json = response.parsed_body
+  def csrf = { "X-CSRF-Token" => @csrf }
+  def challenge
+    get "/api/session"
+    expect(response).to have_http_status(:ok)
+    @csrf = json.fetch("csrf")
+    json.fetch("nonce")
+  end
+
+  def sign_in(overrides = {})
+    nonce = challenge
+    claims = { "email" => "operator@example.invalid", "email_verified" => true, "sub" => "operator-subject",
+               "nonce" => nonce }.merge(overrides)
+    allow(Google::Auth::IDTokens).to receive(:verify_oidc).with("test-credential", aud: "example-client").and_return(claims)
+    post "/api/session", params: { credential: "test-credential" }, headers: csrf, as: :json
+    @csrf = json["csrf"] if response.ok?
+  end
+
+  let(:author) { User.create!(username: "筆者") }
+  let(:entry) { author.articles.create!(title: "旅の記録", body: "本文") }
+
+  it "serves articles and attributed comments without login or guest state" do
+    entry.comments.create!(user: author, content: "補足です")
+    get "/api/articles/#{entry.id}"
+    expect(response).to have_http_status(:ok)
+    expect(json.dig("comments", 0, "author", "username")).to eq("筆者")
+    expect(json["author"].keys).to match_array(%w[id username profile image_id])
+    expect(json).not_to have_key("body")
+    expect(response.headers["Set-Cookie"]).to be_blank
+    expect(Session.count).to eq(0)
+  end
+
+  it "rejects every visitor mutation with a valid CSRF token and leaves state unchanged" do
+    challenge
+    comment = entry.comments.create!(user: author, content: "維持")
+    paths = { post: %w[articles preview] + [ "articles/#{entry.id}/comments", "articles/#{entry.id}/like",
+               "users/#{author.id}/follow" ], patch: [ "articles/#{entry.id}", "profile", "tags/1" ],
+               delete: [ "articles/#{entry.id}", "articles/#{entry.id}/comments/#{comment.id}",
+                        "articles/#{entry.id}/like", "tags/1", "users/#{author.id}/follow" ] }
+    paths.each do |verb, urls|
+      urls.each do |url|
+        public_send(verb, "/api/#{url}", params: { comment: { content: "変更" } }, headers: csrf, as: :json)
+        expect(response).to have_http_status(:unauthorized), "#{verb} #{url} status #{response.status}"
+      end
+    end
+    expect(entry.reload.title).to eq("旅の記録")
+    expect(comment.reload.content).to eq("維持")
+    expect([ Article.count, Comment.count, Like.count, Relationship.count ]).to eq([ 1, 1, 0, 0 ])
+  end
+
+  [ { "email_verified" => false }, { "email" => "another@example.invalid" }, { "nonce" => "wrong" },
+   { "sub" => "other" } ].each do |claims|
+    it "rejects invalid #{claims.keys.first}" do
+      sign_in(claims)
+      expect(response).to have_http_status(:forbidden)
+      expect(Session.count).to eq(0)
+      expect(User.where(operator: true)).to be_empty
+    end
+  end
+
+  it "requires the allowlist even in development-like settings" do
+    ENV.delete("BLOG_OWNER_SUB")
+    sign_in
+    expect(response).to have_http_status(:forbidden)
+  end
+
+  it "refuses a missing CSRF token" do
+    sign_in
+    post "/api/articles", params: { article: { title: "title", body: "post" } }, as: :json
+    expect(response).to have_http_status(:forbidden)
+    expect(Article.count).to eq(0)
+  end
+
+  it "invalidates the server session on logout and rejects replay" do
+    sign_in
+    expect(response).to have_http_status(:ok)
+    cookie = cookies["_blog_session"]
+    delete "/api/session", headers: csrf
+    expect(response).to have_http_status(:no_content)
+    expect(Session.count).to eq(0)
+    cookies["_blog_session"] = cookie
+    get "/api/session"
+    expect(json["user"]).to be_nil
+  end
+
+  it "accepts a valid challenge once even if the browser repeats the pre-login cookie" do
+    nonce = challenge
+    before = cookies["_blog_session"]
+    token = @csrf
+    allow(Google::Auth::IDTokens).to receive(:verify_oidc).and_return(
+      { "nonce" => nonce, "email" => "operator@example.invalid", "email_verified" => true, "sub" => "operator-subject" })
+    2.times do
+      cookies["_blog_session"] = before
+      post "/api/session", params: { credential: "test-credential" }, headers: { "X-CSRF-Token" => token }, as: :json
+    end
+    expect(response).to have_http_status(:forbidden)
+    expect(Session.count).to eq(1)
+  end
+
+  it "rejects a malformed payload and a different request origin" do
+    sign_in
+    post "/api/articles", params: { article: "wrong" }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+    post "/api/preview", params: { body: "test" }, headers: csrf.merge("Origin" => "https://other.example.invalid"), as: :json
+    expect(response).to have_http_status(:forbidden)
+    get "/api/articles", params: { page: [ "1" ] }
+    expect(response).to have_http_status(:bad_request)
+  end
+
+  it "throttles repeated login attempts" do
+    11.times do
+      challenge
+      post "/api/session", params: { credential: "" }, headers: csrf, as: :json
+    end
+    expect(response).to have_http_status(:too_many_requests)
+  end
+
+  it "supports tags, filters and owner-only Markdown editing" do
+    tag = Tag.create!(name: "日常")
+    entry.tags << tag
+    get "/api/tags"
+    expect(json.fetch("items").first).to include("id" => tag.id, "article_count" => 1)
+    get "/api/articles", params: { tag: tag.id }
+    expect(json.fetch("total")).to eq(1)
+    get "/api/tags/#{tag.id}"
+    expect(json).not_to have_key("description")
+    sign_in
+    patch "/api/tags/#{tag.id}", params: { tag: { description: "**説明**" } }, headers: csrf, as: :json
+    expect(json["html"]).to include("<strong>説明</strong>")
+    delete "/api/tags/#{tag.id}", headers: csrf
+    expect(entry.reload.tags).to be_empty
+  end
+
+  it "normalizes a file upload and deletes replaced content" do
+    sign_in
+    Tempfile.create([ "cover", ".png" ]) do |file|
+      file.binmode
+      file.write(Vips::Image.black(48, 24).pngsave_buffer)
+      file.flush
+      upload = Rack::Test::UploadedFile.new(file.path, "image/png")
+      patch "/api/profile", params: { profile: { image: upload } }, headers: csrf
+      id = json.fetch("image_id")
+      get "/api/images/#{id}"
+      expect(response.media_type).to eq("image/webp")
+      expect(Vips::Image.webpload_buffer(response.body).width).to eq(48)
+      patch "/api/profile", params: { profile: { remove_image: true } }, headers: csrf, as: :json
+      expect(Image.count).to eq(0)
+    end
+  end
+
+  it "rejects changes after expiration without mutating existing content" do
+    sign_in
+    Session.update_all(expires_at: 1.minute.ago)
+    delete "/api/articles/#{entry.id}", params: { lock_version: 0 }, headers: csrf, as: :json
+    expect(response).to have_http_status(:unauthorized)
+    expect(entry.reload.title).to eq("旅の記録")
+  end
+
+  it "stops honoring expired sessions and removed permissions" do
+    sign_in
+    ENV["BLOG_OWNER_SUB"] = "new-subject"
+    get "/api/session"
+    expect(json["user"]).to be_nil
+    ENV["BLOG_OWNER_SUB"] = "operator-subject"
+    Session.update_all(expires_at: 1.minute.ago)
+    get "/api/session"
+    expect(json["user"]).to be_nil
+  end
+
+  it "previews, creates, updates, and removes a post with comments and tags" do
+    sign_in
+    owner = User.find_by!(operator: true)
+    body = "# 本文\n\n**強調**\n\n<script>無効</script>"
+    post "/api/preview", params: { body: }, headers: csrf, as: :json
+    preview = json.fetch("html")
+    expect(preview).to include("<strong>強調</strong>")
+    expect(preview).not_to include("<script")
+    post "/api/articles", params: { article: { user_id: author.id, title: "記事", body:, tag_list: "日常, 猫,猫" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    expect(json["html"]).to eq(preview)
+    expect(json["tags"].size).to eq(2)
+    expect(json["author"]["id"]).to eq(owner.id)
+    url = "/api/articles/#{json['id']}"
+    version = json["lock_version"]
+    post "#{url}/comments", params: { comment: { user_id: author.id, content: "追記" } }, headers: csrf, as: :json
+    expect(json["author"]["id"]).to eq(owner.id)
+    get "/api/articles", params: { q: "記事", order: "comments" }
+    expect(json["items"].first["comment_count"]).to eq(1)
+    patch url, params: { article: { title: "更新", lock_version: version } }, headers: csrf, as: :json
+    expect(json["title"]).to eq("更新")
+    latest = json.fetch("lock_version")
+    patch url, params: { article: { title: "競合", lock_version: version } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:conflict)
+    delete url, params: { lock_version: latest }, headers: csrf, as: :json
+    expect(response).to have_http_status(:no_content)
+    expect([ Article.count, Tagging.count, Comment.count ]).to eq([ 0, 0, 0 ])
+  end
+
+  it "rejects invalid inputs and rolls back a partially created article" do
+    sign_in
+    post "/api/articles", params: { article: { title: "記事", body: "本文", tag_list: "a," + "x" * 101 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect([ Article.count, Tag.count ]).to eq([ 0, 0 ])
+    post "/api/articles/#{entry.id}/comments", params: { comment: { content: "" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect(Comment.count).to eq(0)
+  end
+
+  it "keeps reactions idempotent and updates the public profile" do
+    sign_in
+    patch "/api/profile", params: { profile: { username: "日記の筆者", operator: false } }, headers: csrf, as: :json
+    expect(json["username"]).to eq("日記の筆者")
+    urls = [ "/api/articles/#{entry.id}/like", "/api/users/#{author.id}/follow" ]
+    2.times { urls.each { |url| post url, headers: csrf } }
+    expect([ Like.count, Relationship.count ]).to eq([ 1, 1 ])
+    get "/api/users", params: { followers_of: author.id }
+    expect(json["items"].first["username"]).to eq("日記の筆者")
+    2.times { urls.each { |url| delete url, headers: csrf } }
+    expect([ Like.count, Relationship.count ]).to eq([ 0, 0 ])
+  end
+end

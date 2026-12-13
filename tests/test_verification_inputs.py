@@ -35,6 +35,13 @@ def test_governance(name):
     assert classify([name]) == REQUIRED | {"governance"}
 
 
+def test_backend():
+    assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend"}
+    assert classify(["apps/backend/Gemfile.lock"]) >= {"backend", "backend_audit", "dependency_review"}
+    assert classify(["compose.yaml", "bin/blog"]) >= {"backend", "backend_audit"}
+    assert classify(["apps/backend/AGENTS.md"]) == REQUIRED | {"governance"}
+
+
 def test_scope():
     assert classify(["requirements-agent-harness.txt"]) == REQUIRED | {"governance","dependency_review"}
     assert classify([".github/workflows/ci.yml"]) >= {"governance","workflow_contract"}
