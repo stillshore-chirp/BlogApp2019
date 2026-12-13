@@ -49,3 +49,21 @@ __pycache__/
 .pytest_cache/
 .plugin-eval/
 .coverage
+
+# Modernized services
+.local/
+.env
+.env.*
+!.env.example
+**/config/master.key
+**/config/credentials/*.key
+apps/backend/tmp/
+apps/backend/log/
+apps/backend/coverage/
+apps/backend/.bundle/
+node_modules/
+.next/
+playwright-report/
+test-results/
+*.tsbuildinfo
+coverage/

@@ -1,0 +1,17 @@
+source "https://rubygems.org"
+ruby "4.0.10"
+gem "rails", "~> 8.1.4", ">= 8.1.4.1"
+gem "pg", "~> 1.7"
+gem "puma", "~> 8.2"
+gem "image_processing", "~> 2.3"
+gem "googleauth"
+gem "redcarpet", "~> 3.6"
+gem "rack-attack"
+group :development, :test do
+  gem "rspec-rails", "~> 8.1"
+  gem "brakeman", require: false
+  gem "bundler-audit", require: false
+  gem "rubocop-rails-omakase", require: false
+end
+
+gem "ruby-vips", "~> 2.2"

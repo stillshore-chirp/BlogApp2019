@@ -26,3 +26,14 @@ python -m pytest -q tests
 - 不可視文字の検査は毎回行う。ルール、Skill、テンプレート、文書、検証ツールの変更時には構成と回帰試験を実行する。
 - ワークフローと分類規則の変更時はジョブの依存関係、固定されたAction、最終判定を試験する。依存定義を変えるPRでは依存差分を審査する。
 - 移行中に新しい実行領域を追加するときは対応する検査、分類規則、回帰試験、本文を一緒に更新する。
+
+## RailsとPostgreSQL
+
+Docker Compose v2とPython 3を使用する。リポジトリ直下から実行する。
+
+- `bin/blog verify-backend` は新規の一時プロジェクトでマイグレーション、クラス読み込み、RSpec、RuboCop、Brakeman、合成データのバックアップと別DBでの復元・関連照合を行う。API、設定、起動手順、関連文書の変更で backend ジョブが選ばれる。
+- `bin/blog audit` は隔離したイメージでアドバイザリーを更新し、Gemfile.lockを検査する。依存やコンテナの構成を変えたときは backend_audit も実行する。
+- どちらも終了時に検証用のComposeプロジェクトとそのボリュームを片付ける。開発用のDBには接続しない。
+- `bin/blog up` は作業ディレクトリ専用の開発環境を構築する。稼働状況は `bin/blog status`、データを保持した停止は `bin/blog stop`。DBの鍵は `.local/database.key` に保持する。作業ディレクトリと鍵を対応付けて保管する。
+
+[APIの契約](../api-reference.md)と[認証](../authentication.md)も参照。
