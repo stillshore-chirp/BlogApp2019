@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 test("記事を公開し、コメント・画像・検索・閲覧権限を照合する", async ({
   page,
@@ -327,5 +327,98 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await anon.close();
   await page.goto(url + "/edit");
   await expect(heading("運営者ログイン")).toBeVisible();
+  await page.goto("/admin/transfer");
+  await expect(heading("運営者ログイン")).toBeVisible();
+  await password.fill(key);
+  await button("ログイン").click();
+  await expect(link("新規記事作成")).toBeVisible();
+  await page.locator("summary").click();
+  await link("管理者ツール画面").click();
+  await link("記事を移す").click();
+  const row = page.getByRole("checkbox", { name: new RegExp(title) });
+  await row.focus();
+  await page.keyboard.press("Space");
+  await expect(row).toBeChecked();
+  await capture(page, "14-export");
+  await access("export");
+  const download = page.waitForEvent("download");
+  await button("1件を書き出す").click();
+  const archive = await download;
+  expect(archive.suggestedFilename()).toMatch(
+    /^blogapp2019-articles-.*\.json$/,
+  );
+  const buffer = readFileSync(await archive.path());
+  const file = {
+    name: "blogapp2019-articles.json",
+    mimeType: "application/json",
+    buffer,
+  };
+  const exported = JSON.parse(buffer.toString("utf8"));
+  expect(exported.entries).toHaveLength(1);
+  const source = await page.request.get("/api" + new URL(url).pathname);
+  const stored = await source.json();
+  // Browser form submission can encode textarea line endings as CRLF.
+  expect(stored.body.replaceAll(/\r\n/g, "\n")).toBe(body);
+  expect(exported.entries[0].body).toBe(stored.body);
+  expect(exported.entries[0].comments).toHaveLength(2);
+  expect(exported.entries[0].cover).toBeTruthy();
+
+  // Remove only the synthetic post in this disposable stack, then load the exact download.
+  await page.goto(url + "/edit");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("記事を削除").click();
+  await expect(heading("管理画面")).toBeVisible();
+  await link("記事を移す").click();
+  await link("取り込む").click();
+  const input = page.getByLabel("記事ファイル", { exact: true });
+  await input.setInputFiles({ ...file, buffer: Buffer.from("{}") });
+  await button("内容を確認する").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "読み取れません",
+  );
+  await input.setInputFiles(file);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await button("内容を確認する").click();
+  await expect(page.getByText(/新しく公開する記事 1件/)).toBeVisible();
+  await expect(button("1件を取り込んで公開する")).toBeDisabled();
+  await page.getByText("本文・表紙・コメントを確認").click();
+  await expect(page.getByAltText("取り込む記事の表紙")).toBeVisible();
+  await expect(page.getByRole("blockquote").first()).toContainText(
+    "読み終えたら追記します。",
+  );
+  await access("import");
+  await page.getByText("本文・表紙・コメントを確認").click();
+  await page.getByRole("checkbox", { name: /記事とコメントを/ }).check();
+  await capture(page, "15-import");
+  await button("1件を取り込んで公開する").click();
+  await expect(page.getByText("1件を公開しました。")).toBeVisible();
+  await expect(
+    page
+      .getByRole("complementary", { name: "サイドバー" })
+      .getByText(title + "・追記", { exact: true })
+      .first(),
+  ).toBeVisible();
+  await capture(page, "16-result");
+  const destination = await link(title + "・追記").getAttribute("href");
+  expect(destination).toMatch(/^\/articles\/\d+$/);
+  await button("別のファイルを選ぶ").click();
+  await input.setInputFiles(file);
+  await button("内容を確認する").click();
+  await expect(page.getByText(/新しく公開する記事 0件/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /取り込んで公開する/ }),
+  ).toHaveCount(0);
+  await capture(page, "17-existing");
+  await page.goto(destination!);
+  const imported = await page.request.get("/api" + destination);
+  expect((await imported.json()).body).toBe(stored.body);
+  await expect(heading(title + "・追記")).toBeVisible();
+  await expect(
+    page.locator("#comments").getByRole("link", { name: author }),
+  ).toHaveCount(2);
+  await expect(page.getByAltText("記事の表紙")).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "読書", exact: true }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });

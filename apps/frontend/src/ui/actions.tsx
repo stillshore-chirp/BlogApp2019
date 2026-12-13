@@ -31,7 +31,7 @@ export function useTask() {
       setPending(false);
     }
   }, []);
-  return { pending, run, error };
+  return { pending, run, error, clearError: () => setError(null) };
 }
 
 export function Failure({ error }: { error: FormFailure | null }) {

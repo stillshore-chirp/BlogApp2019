@@ -52,6 +52,7 @@ __pycache__/
 
 # Modernized services
 .local/
+blogapp2019-articles-*.json
 .env
 .env.*
 !.env.example
