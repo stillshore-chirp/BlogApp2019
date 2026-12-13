@@ -79,18 +79,20 @@ export function Pager({
   total,
   path,
   query = "",
+  anchor = "",
 }: {
   page: number;
   total: number;
   path: string;
   query?: string;
+  anchor?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / 8));
   if (pages === 1 && page === 1) return null;
   function link(value: number) {
     const params = new URLSearchParams(query);
     params.set("page", String(value));
-    return path + "?" + params;
+    return path + "?" + params + anchor;
   }
   const from = Math.max(1, Math.min(page - 2, pages - 4));
   const numbers = Array.from(
@@ -98,7 +100,10 @@ export function Pager({
     (_, i) => from + i,
   );
   return (
-    <nav className="pager" aria-label="ページ移動">
+    <nav
+      className="pager"
+      aria-label={anchor ? "コメントのページ移動" : "ページ移動"}
+    >
       {page > 1 && <Link href={link(Math.min(pages, page - 1))}>前へ</Link>}
       {numbers.map((n) => (
         <Link
@@ -158,7 +163,14 @@ export function Note({
       {item.article && (
         <Link
           className="comment-article"
-          href={"/articles/" + item.article_id + "#comment-" + item.id}
+          href={
+            "/articles/" +
+            item.article_id +
+            "?comment=" +
+            item.id +
+            "#comment-" +
+            item.id
+          }
         >
           <b>コメントした記事</b>
           <span>{item.article.title}</span>

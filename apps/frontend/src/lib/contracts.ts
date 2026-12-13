@@ -71,6 +71,8 @@ export const summary = base.extend({
   excerpt_html: z.string(),
 });
 export const detail = base.extend({
+  comment_count: count,
+  comment_page: count.min(1),
   html: z.string(),
   comments: z.array(comment),
   body: z.string().optional(),

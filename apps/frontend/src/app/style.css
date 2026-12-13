@@ -1516,3 +1516,11 @@ fieldset {
     margin-left: auto;
   }
 }
+
+#comments,
+.note[id] {
+  scroll-margin-top: 7rem;
+}
+.comments .pager {
+  margin-inline: 0;
+}

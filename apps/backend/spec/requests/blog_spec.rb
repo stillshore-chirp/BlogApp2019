@@ -411,4 +411,21 @@ RSpec.describe "Blog", type: :request do
     get "/api/articles", params: { q: "春", order: "likes", liked_by: author.id }
     expect(json["items"].pluck("id")).to eq([ older.id ])
   end
+
+  it "paginates tied comments and follows links from the activity tab" do
+    now = Time.current
+    notes = 10.times.map { |i| entry.comments.create!(user: author, content: "追記#{i}", created_at: now) }
+    url = "/api/articles/#{entry.id}"
+    get url
+    expect(json).to include("comment_page" => 1, "comment_count" => 10)
+    expect(json["comments"].pluck("id")).to eq(notes.first(8).map(&:id))
+    get url, params: { page: 2 }
+    expect(json["comments"].pluck("id")).to eq(notes.last(2).map(&:id))
+    get url, params: { comment: notes.last.id }
+    expect(json["comment_page"]).to eq(2)
+    notes.first(2).each(&:destroy!)
+    get url, params: { page: 2 }
+    expect(json["comment_page"]).to eq(1)
+    expect(json["comments"].size).to eq(8)
+  end
 end

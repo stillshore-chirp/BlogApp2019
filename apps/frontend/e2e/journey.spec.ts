@@ -83,7 +83,7 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await password.fill(key);
   await button("ログイン").click();
   await expect(link("新規記事作成")).toBeVisible();
-  await page.locator("summary").click();
+  await page.locator(".user-menu > summary").click();
   await link("管理者ツール画面").click();
   await expect(heading("管理画面")).toBeVisible();
   await capture(page, "03-admin");
@@ -264,7 +264,7 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await page.getByRole("link", { name: /投稿コメント/ }).click();
   await expect(page.getByText(title + "の追記", { exact: true })).toBeVisible();
   await capture(page, "09d-posts");
-  await page.locator("summary").click();
+  await page.locator(".user-menu > summary").click();
   await button("ログアウト").click();
   await expect(link("ログイン")).toBeVisible();
   await expect(link("新規記事作成")).toHaveCount(0);
@@ -342,7 +342,7 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await password.fill(key);
   await button("ログイン").click();
   await expect(link("新規記事作成")).toBeVisible();
-  await page.locator("summary").click();
+  await page.locator(".user-menu > summary").click();
   await link("管理者ツール画面").click();
   await link("記事を移す").click();
   const row = page.getByRole("checkbox", { name: new RegExp(title) });
@@ -478,5 +478,41 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await button("この記事を公開する").click();
   await expect(heading(draftTitle)).toBeVisible();
   await expect(page.getByLabel("コメントを書く")).toBeVisible();
+  const active = await (await page.request.get("/api/session")).json();
+  for (let i = 1; i <= 8; i++) {
+    const comment = await page.request.post(
+      "/api" + privatePath + "/comments",
+      {
+        headers: {
+          Origin: new URL(page.url()).origin,
+          "X-CSRF-Token": active.csrf,
+        },
+        data: { comment: { content: "散策の記録・" + i } },
+      },
+    );
+    expect(comment.status()).toBe(201);
+  }
+  await page.reload();
+  await page.getByLabel("コメントを書く").fill("九つ目の記録");
+  await button("コメントする").click();
+  await expect(page.getByText("九つ目の記録", { exact: true })).toBeVisible();
+  await expect(main.locator(".note")).toHaveCount(1);
+  await capture(page, "20-comment-page");
+  await link("前へ").click();
+  await expect(main.locator(".note")).toHaveCount(8);
+  await expect(page.getByText("九つ目の記録", { exact: true })).toHaveCount(0);
+  await page.goto("/users/" + active.user.id + "?tab=comments");
+  await expect(
+    main.getByRole("link", { name: /投稿コメント/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await main
+    .locator(".note")
+    .filter({ hasText: "九つ目の記録" })
+    .getByRole("link", { name: /コメントした記事/ })
+    .click();
+  await expect(heading(draftTitle)).toBeVisible();
+  await expect(main.locator(".note")).toHaveCount(1);
+  await expect(page.getByText("九つ目の記録", { exact: true })).toBeVisible();
+  await access("from-activity");
   expect(errors).toEqual([]);
 });

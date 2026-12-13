@@ -123,10 +123,26 @@ class ArticlesController < ApplicationController
       update_note: article.update_note, created_at: article.created_at, updated_at: article.updated_at }
   end
 
+  def comment_page(article, total)
+    last = [ (total + 7) / 8, 1 ].max
+    target = request.query_parameters[:comment]
+    return [ page, last ].min unless target
+
+    raise ActionController::BadRequest unless /\A[1-9]\d{0,17}\z/.match?(target.to_s)
+    selected = article.comments.find_by(id: target)
+    return 1 unless selected
+
+    earlier = article.comments.where("(created_at, id) < (?, ?)", selected.created_at, selected.id).count
+    [ 1 + earlier / 8, last ].min
+  end
+
   def detail(article)
     content = BlogMarkdown.new(article.body)
+    total = article.comments.count
+    number = comment_page(article, total)
     data = summary(article, content).merge(html: content.html,
-      comments: article.comments.includes(:user).order(:created_at, :id).map(&:public_comment),
+      comment_count: total, comment_page: number,
+      comments: article.comments.includes(:user).order(:created_at, :id).limit(8).offset((number - 1) * 8).map(&:public_comment),
       like_count: article.likes.count)
     if current_owner
       data.merge!(publication: article.publication, pending_tags: article.pending_tags,

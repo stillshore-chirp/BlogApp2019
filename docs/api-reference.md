@@ -7,7 +7,7 @@
 | GET | 結果 |
 |---|---|
 | `/articles` | 記事一覧。タグID `tag`、著者ID `user`、いいねした利用者ID `liked_by`、更新情報 `updates=1`、検索 `q`（100文字まで）、`search_in=all/title/body/tag`（既定はタイトル・本文・タグのいずれか）、`order=newest/updated/commented/comments/likes`（投稿日・更新日・最終コメント日時・コメント数・いいね数の降順） を組み合わせられる |
-| `/articles/:id` | 記事概要、変換済み本文 `html`、いいね数、投稿者付きのコメント一覧。運営者には `body`、`lock_version`、`liked`、`publication`、`pending_tags` も返す |
+| `/articles/:id` | 記事概要、変換済み本文 `html`、いいね数、投稿者付きのコメント一覧（古い順に8件、同時刻はID順）。`page` または `comment` で対象を指定。`comment_count` は総数、`comment_page` は実際のページ。削除済みの対象なら先頭、末尾超過時は最終ページ。運営者には `body`、`lock_version`、`liked`、`publication`、`pending_tags` も返す |
 | `/tags` と `/tags/:id` | 説明の冒頭を含む名前順のタグ一覧。詳細は名前と説明HTML、運営者には編集用の説明も返す |
 | `/sidebar` | 更新記事、投稿日順、コメント数順、人気タグを各10件まで返す。記事本文と個人設定は含めない |
 | `/users` | 公開プロフィール、投稿数、フォロー・フォロワー数の一覧。`followers_of`、`following_of` による絞り込み |

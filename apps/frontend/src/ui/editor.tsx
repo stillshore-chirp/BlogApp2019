@@ -282,10 +282,12 @@ export function Editor({ article }: { article?: Detail }) {
 export function CommentForm({
   id,
   user,
+  multiple,
   onChange,
 }: {
   id: number;
   user: Profile;
+  multiple: boolean;
   onChange?: () => void;
 }) {
   const { pending, error, run } = useTask();
@@ -299,11 +301,22 @@ export function CommentForm({
         const form = event.currentTarget;
         const content = new FormData(form).get("comment");
         void run(async () => {
-          await write("articles/" + id + "/comments", "POST", changed, {
-            comment: { content },
-          });
+          const note = await write(
+            "articles/" + id + "/comments",
+            "POST",
+            changed,
+            {
+              comment: { content },
+            },
+          );
           form.reset();
           setSaved(true);
+          if (multiple) {
+            window.location.assign(
+              "/articles/" + id + "?comment=" + note.id + "#comment-" + note.id,
+            );
+            return;
+          }
           onChange?.();
           router.refresh();
         });

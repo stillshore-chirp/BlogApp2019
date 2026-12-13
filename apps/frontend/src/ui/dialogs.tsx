@@ -28,6 +28,7 @@ import {
   Prose,
   TagLinks,
   Note,
+  Pager,
   shortDate,
 } from "./reading";
 import { Remove, Reaction } from "./actions";
@@ -427,7 +428,7 @@ export function Article({
           className="comments"
           aria-label="コメント"
         >
-          <h2 className="visually-hidden">コメント {a.comments.length} 件</h2>
+          <h2 className="visually-hidden">コメント {a.comment_count} 件</h2>
           {!a.comments.length && (
             <p className="muted">まだコメントはありません。</p>
           )}
@@ -443,7 +444,20 @@ export function Article({
               )}
             </Note>
           ))}
-          {user && <CommentForm id={a.id} user={user} onChange={onChange} />}
+          <Pager
+            path={"/" + path}
+            page={a.comment_page}
+            total={a.comment_count}
+            anchor="#comments"
+          />
+          {user && (
+            <CommentForm
+              id={a.id}
+              user={user}
+              onChange={onChange}
+              multiple={a.comment_count >= 8}
+            />
+          )}
         </section>
       )}
     </>
