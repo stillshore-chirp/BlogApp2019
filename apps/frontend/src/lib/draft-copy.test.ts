@@ -34,10 +34,14 @@ test("a saved copy is bound to both its operator and storage slot", async () => 
   remember(name, sealed);
   const copy = await restore(key, name);
   expect(copy.data).toEqual(data);
-  await expect(restore(await draftKey(secret()), name)).rejects.toThrow();
+  await expect(restore(await draftKey(secret()), name)).rejects.toMatchObject({
+    name: "OperationError",
+  });
   const other = crypto.randomUUID();
   remember(other, sealed);
-  await expect(restore(key, other)).rejects.toThrow();
+  await expect(restore(key, other)).rejects.toMatchObject({
+    name: "OperationError",
+  });
   const next = await seal(key, name, data);
   expect(next).not.toBe(sealed);
   remember(name, next);
@@ -45,5 +49,5 @@ test("a saved copy is bound to both its operator and storage slot", async () => 
   const updated = await restore(key, name);
   expect(updated.sealed).toBe(next);
   forget(updated);
-  await expect(restore(key, name)).rejects.toThrow();
+  await expect(restore(key, name)).rejects.toThrow("Missing draft");
 });
