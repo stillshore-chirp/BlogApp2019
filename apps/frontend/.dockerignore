@@ -7,3 +7,4 @@ playwright-report
 coverage
 *.log
 .git
+**/blogapp2019-articles-*.json

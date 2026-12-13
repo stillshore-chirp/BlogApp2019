@@ -7,3 +7,4 @@ coverage
 config/*.key
 config/credentials
 .git
+**/blogapp2019-articles-*.json

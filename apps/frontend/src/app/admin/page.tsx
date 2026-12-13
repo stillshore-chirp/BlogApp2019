@@ -2,7 +2,7 @@ import Link from "next/link";
 import { owner, read } from "@/lib/server";
 import { articles, type Query, pageNumber } from "@/lib/contracts";
 import { Pager, Blank, Byline } from "@/ui/reading";
-import { PenLine } from "lucide-react";
+import { ArrowLeftRight, PenLine } from "lucide-react";
 export const metadata = { title: "管理画面", robots: { index: false } };
 export default async function Admin({
   searchParams,
@@ -29,6 +29,10 @@ export default async function Admin({
         </Link>
         <Link href="/profile">プロフィールを編集</Link>
         <Link href="/tags">タグを管理</Link>
+        <Link className="button dark" href="/admin/transfer">
+          <ArrowLeftRight size={16} />
+          記事を移す
+        </Link>
       </nav>
       <h2>公開中の記事</h2>
       {data.items.length ? (

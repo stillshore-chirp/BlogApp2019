@@ -93,6 +93,34 @@ export const sidebar = z.object({
   tags: z.array(tag.extend({ count })),
 });
 export const preview = z.object({ html: z.string() });
+const transferFields = {
+  title: z.string(),
+  body: z.string(),
+  cover: z.string().nullable(),
+  tags: z.array(z.string()),
+  update_note: z.boolean(),
+  created_at: date,
+  updated_at: date,
+  comments: z.array(
+    z.strictObject({ content: z.string(), created_at: date, updated_at: date }),
+  ),
+};
+export const articleArchive = z.strictObject({
+  format: z.literal("blogapp2019-articles-v1"),
+  entries: z
+    .array(z.strictObject({ ...transferFields, key: z.uuid() }))
+    .min(1)
+    .max(8),
+});
+export const transferPlan = z.object({
+  confirmation: z.string().min(1),
+  items: z.array(z.object({ ...transferFields, existing_id: id.nullable() })),
+});
+export const transferResult = z.object({
+  items: z.array(z.object({ id, created: z.boolean() })),
+});
+export type TransferPlan = z.infer<typeof transferPlan>;
+export type TransferResult = z.infer<typeof transferResult>;
 export const changed = z.object({ id });
 export const empty = z.null();
 export type Query = Record<string, string | string[] | undefined>;

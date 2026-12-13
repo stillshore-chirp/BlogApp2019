@@ -33,6 +33,11 @@ test("reserve larger bodies for routes with attachments", () => {
   expect(bodyLimit("session", type)).toBe(16384);
   expect(bodyLimit("articles/1/comments", type)).toBe(262144);
   expect(bodyLimit("articles", "application/json")).toBe(262144);
+  for (const path of ["article_imports", "article_imports/preview"]) {
+    expect(bodyLimit(path, type)).toBe(13 * 1024 * 1024);
+    expect(bodyLimit(path, "application/json")).toBe(262144);
+  }
+  expect(bodyLimit("article_exports", type)).toBe(262144);
   for (const path of ["articles", "articles/1", "profile"]) {
     expect(bodyLimit(path, type)).toBe(16777216);
   }

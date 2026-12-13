@@ -83,7 +83,8 @@ RSpec.describe "Blog", type: :request do
   it "rejects every visitor mutation with a valid CSRF token and leaves state unchanged" do
     challenge
     comment = entry.comments.create!(user: author, content: "維持")
-    paths = { post: %w[articles preview] + [ "articles/#{entry.id}/comments", "articles/#{entry.id}/like",
+    paths = { post: %w[articles preview article_exports article_imports/preview article_imports] +
+               [ "articles/#{entry.id}/comments", "articles/#{entry.id}/like",
                "users/#{author.id}/follow" ], patch: [ "articles/#{entry.id}", "profile", "tags/1" ],
                delete: [ "articles/#{entry.id}", "articles/#{entry.id}/comments/#{comment.id}",
                         "articles/#{entry.id}/like", "tags/1", "users/#{author.id}/follow" ] }

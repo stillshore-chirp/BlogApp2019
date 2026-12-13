@@ -18,7 +18,7 @@ module Blog
     config.action_controller.forgery_protection_origin_check = true
     config.action_controller.allow_forgery_protection = true
     config.filter_parameters += %i[password secret token credential cookie authorization email
-      sub name body content title profile description image tag_list tags q]
+      sub name body content title profile description image tag_list tags q archive confirmation transfer_key]
     config.active_record.verbose_query_logs = false
     config.active_record.dump_schema_after_migration = false if ENV["BLOG_READ_ONLY"] == "1"
     config.logger = ActiveSupport::TaggedLogging.logger($stdout)

@@ -5,6 +5,9 @@ Rails.application.routes.draw do
     resource :session, only: %i[show create destroy]
     resource :profile, only: :update
     post "preview", to: "previews#create"
+    post "article_exports", to: "article_transfers#export"
+    post "article_imports/preview", to: "article_transfers#preview"
+    post "article_imports", to: "article_transfers#create"
     resources :images, only: :show
     resources :users, only: %i[index show] do
       resource :follow, only: %i[create destroy]

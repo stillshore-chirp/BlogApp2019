@@ -65,7 +65,9 @@ async function forward(
       if (payload === 413)
         return problem(
           413,
-          "入力サイズが上限を超えています。画像は15 MB以内にしてください。",
+          route.startsWith("article_imports")
+            ? "記事ファイルは12 MiB以内にしてください。"
+            : "入力サイズが上限を超えています。画像は15 MB以内にしてください。",
         );
       if (payload === 408)
         return problem(

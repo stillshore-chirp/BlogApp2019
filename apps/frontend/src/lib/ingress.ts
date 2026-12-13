@@ -9,6 +9,11 @@ export function trustedClient(headers: Headers) {
 export function bodyLimit(route: string, contentType: string | null) {
   if (route === "session") return 16 * 1024;
   if (
+    (route === "article_imports" || route === "article_imports/preview") &&
+    contentType?.toLowerCase().startsWith("multipart/form-data")
+  )
+    return 13 * 1024 * 1024;
+  if (
     /^(?:profile|articles(?:\/\d+)?)$/.test(route) &&
     contentType?.toLowerCase().startsWith("multipart/form-data")
   )

@@ -1317,3 +1317,122 @@ fieldset {
     border: 1px solid ButtonText;
   }
 }
+
+/* Article transfer */
+.transfer-back,
+.transfer-nav a,
+.transfer-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+}
+.transfer-back {
+  width: fit-content;
+  margin-bottom: 0.8rem;
+}
+.transfer-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 3px solid var(--purple);
+}
+.transfer-nav a {
+  min-height: 44px;
+  justify-content: center;
+  color: var(--purple);
+  background: #f1edf3;
+}
+.transfer-nav a[aria-current] {
+  color: white;
+  background: var(--purple);
+}
+.transfer-location {
+  background: #f4f5f7;
+  padding: 0.75rem;
+  font-size: 0.88rem;
+}
+.transfer .check {
+  margin: 0;
+  min-height: 44px;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+.transfer .check input {
+  flex: none;
+}
+.transfer :is(output, summary, input, button) {
+  scroll-margin-block: 7rem 1rem;
+}
+.transfer .help {
+  margin: 0.75rem 0;
+}
+.transfer-row {
+  border-top: 1px solid #ced4da;
+  padding: 0.85rem 0.5rem;
+}
+.transfer-row strong {
+  font-size: 1rem;
+}
+.transfer-row:has(:checked),
+.transfer-consent {
+  background: #e9f5eb;
+}
+.transfer-meta {
+  color: #454e57;
+  margin: 0.2rem 0;
+}
+.transfer button {
+  margin: 0.25rem 0.5rem 0.25rem 0;
+  min-height: 42px;
+}
+.transfer button:disabled {
+  cursor: default;
+}
+.transfer-file input {
+  margin-top: 0.3rem;
+}
+.transfer-review {
+  margin: 0.8rem 0;
+  list-style: none;
+  padding: 0;
+}
+.transfer-review li {
+  padding: 0.85rem 0;
+  border-block-start: 1px solid #ced4da;
+}
+.transfer-review h3 {
+  margin-bottom: 0.2rem;
+  font-size: 1.08rem;
+}
+.transfer-review summary {
+  display: list-item;
+  width: 100%;
+  list-style-position: inside;
+  text-align: left;
+  margin-top: 0.6rem;
+  color: var(--link);
+  background: #edf4fa;
+  padding: 0.5rem;
+}
+.transfer-review img {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  margin-top: 0.5rem;
+}
+.transfer-review pre,
+.transfer-review blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  margin: 0.5rem 0;
+  padding: 0.65rem;
+  background: #f4f5f7;
+}
+.transfer-review blockquote {
+  border-left: 3px solid var(--teal);
+}
+.transfer-review time {
+  font-size: 0.82rem;
+}
