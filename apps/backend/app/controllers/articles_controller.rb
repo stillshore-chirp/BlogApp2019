@@ -20,8 +20,9 @@ class ArticlesController < ApplicationController
     comments = Comment.where(article_id: ids).group(:article_id).count
     likes = Like.where(article_id: ids).group(:article_id).count
     items = records.map do |article|
-      summary(article).merge(comment_count: comments.fetch(article.id, 0), like_count: likes.fetch(article.id, 0),
-        excerpt_html: BlogMarkdown.render(article.body.truncate(600)))
+      content = BlogMarkdown.new(article.body)
+      summary(article, content).merge(comment_count: comments.fetch(article.id, 0), like_count: likes.fetch(article.id, 0),
+        excerpt_html: content.preview(600))
     end
     render json: { items:, page:, total: }
   end
@@ -74,15 +75,16 @@ class ArticlesController < ApplicationController
     raw.to_i
   end
 
-  def summary(article)
+  def summary(article, content)
     { id: article.id, title: article.title, author: article.user.public_profile,
-      excerpt: article.body.truncate(180), image_id: article.image_id,
+      excerpt: content.excerpt, image_id: article.image_id,
       tags: article.tags.map { |tag| { id: tag.id, name: tag.name } },
       update_note: article.update_note, created_at: article.created_at, updated_at: article.updated_at }
   end
 
   def detail(article)
-    data = summary(article).merge(html: BlogMarkdown.render(article.body),
+    content = BlogMarkdown.new(article.body)
+    data = summary(article, content).merge(html: content.html,
       comments: article.comments.includes(:user).order(:created_at, :id).map(&:public_comment),
       like_count: article.likes.count)
     if current_owner

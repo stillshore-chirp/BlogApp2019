@@ -20,6 +20,7 @@ module Blog
     config.filter_parameters += %i[password secret token credential cookie authorization email
       sub name body content title profile description image tag_list tags q]
     config.active_record.verbose_query_logs = false
+    config.active_record.dump_schema_after_migration = false if ENV["BLOG_READ_ONLY"] == "1"
     config.logger = ActiveSupport::TaggedLogging.logger($stdout)
     config.log_level = :warn
     config.log_tags = [ :request_id ]

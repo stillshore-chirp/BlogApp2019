@@ -1,11 +1,25 @@
 import type { NextRequest } from "next/server";
-import { apiHost, upstreamHeaders, validRoute, site } from "@/lib/origin";
-const MAX = 16 * 1024 * 1024;
-function problem(status: number, error: string) {
-  return Response.json(
-    { error },
-    { status, headers: { "Cache-Control": "private, no-store" } },
+import {
+  apiHost,
+  upstreamHeaders,
+  validRoute,
+  site,
+  transportHeaders,
+} from "@/lib/origin";
+import { bodyLimit, receive, trustedClient } from "@/lib/ingress";
+
+let activeBodies = 0;
+function responseHeaders() {
+  return transportHeaders(
+    new Headers({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    }),
   );
+}
+function problem(status: number, error: string) {
+  return Response.json({ error }, { status, headers: responseHeaders() });
 }
 async function forward(
   request: NextRequest,
@@ -20,6 +34,10 @@ async function forward(
     const origin = site().origin;
     if (request.headers.get("origin") !== origin)
       return problem(403, "接続元を確認できません。");
+    const address = trustedClient(request.headers);
+    if (address === null)
+      return problem(503, "接続を確認できません。時間をおいてお試しください。");
+    if (address) headers.set("X-Blog-Client-IP", address);
     headers.set("Origin", origin);
     headers.set("X-CSRF-Token", request.headers.get("X-CSRF-Token") ?? "");
     const type = request.headers.get("content-type");
@@ -27,27 +45,34 @@ async function forward(
       return problem(415, "対応していない形式です。");
     if (type) headers.set("Content-Type", type);
   }
+  const stream = request.body;
+  if (stream && activeBodies >= 4)
+    return problem(
+      503,
+      "処理が混み合っています。しばらくしてからお試しください。",
+    );
+  if (stream) activeBodies++;
   try {
     let body: BodyInit | undefined;
-    if (request.body) {
+    if (stream) {
+      const type = headers.get("Content-Type");
+      const max = bodyLimit(route, type);
       const size = request.headers.get("content-length");
-      if (size !== null && Number(size) > MAX)
-        return problem(413, "画像は15 MB以内にしてください。");
-      const reader = request.body.getReader();
-      let length = 0;
-      const chunks: ArrayBuffer[] = [];
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        length += value.byteLength;
-        if (length > MAX) {
-          await reader.cancel();
-          return problem(413, "画像は15 MB以内にしてください。");
-        }
-        chunks.push(value.slice().buffer);
-      }
-      if (length > 0)
-        body = new Blob(chunks, { type: headers.get("Content-Type") ?? "" });
+      const payload =
+        size !== null && Number(size) > max
+          ? 413
+          : await receive(stream, max, type);
+      if (payload === 413)
+        return problem(
+          413,
+          "入力サイズが上限を超えています。画像は15 MB以内にしてください。",
+        );
+      if (payload === 408)
+        return problem(
+          408,
+          "受信時間を超えました。接続を確認して再送してください。",
+        );
+      body = payload;
     }
     const url = new URL("/api/" + route, apiHost);
     url.search = request.nextUrl.search;
@@ -61,11 +86,7 @@ async function forward(
     });
     if (upstream.status >= 300 && upstream.status < 400)
       return problem(502, "接続先を確認してください。");
-    const response = new Headers({
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
-    });
+    const response = responseHeaders();
     for (const key of ["content-type", "content-disposition", "retry-after"]) {
       const value = upstream.headers.get(key);
       if (value) response.set(key, value);
@@ -88,6 +109,8 @@ async function forward(
       502,
       "通信が中断しました。別のタブで保存状態をご確認ください。",
     );
+  } finally {
+    if (stream) activeBodies--;
   }
 }
 export { forward as GET, forward as POST, forward as PATCH, forward as DELETE };

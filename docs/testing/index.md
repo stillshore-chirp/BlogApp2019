@@ -36,6 +36,8 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 - どちらも終了時に検証用のComposeプロジェクトとそのボリュームを片付ける。開発用のDBには接続しない。
 - `bin/blog up` は作業ディレクトリ専用の開発環境を構築する。稼働状況は `bin/blog status`、データを保持した停止は `bin/blog stop`。DBの鍵は `.local/database.key` に保持する。作業ディレクトリと鍵を対応付けて保管する。
 
+通常接続は `script/check_runtime.rb` で実際の権限を照合する。RSpec は採番を復元する取り込み試験を含むため、移行用の一時接続で実行する。通常接続の書き込みは復元用サンプルの生成とブラウザ試験で検証する。旧構成の所有者からの移行を合成レコードで試し、別 DB へ復元した試験用セッションの失効も確認する。
+
 [APIの契約](../api-reference.md)と[認証](../authentication.md)も参照。
 
 ## Web と操作試験
@@ -50,8 +52,9 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 `bin/blog verify-production` は開発・テスト用Gemを除いたRailsとNext.jsの本番ビルドを内部ネットワーク上で起動する。Docker Compose v2.24.4以降を使用する。ビルド時の依存取得にはネットワーク接続が必要。
 
 - テスト専用の鍵と空のDBを生成し、開発用ログインを設定した場合は起動を拒否することを確認する。実サービスとの通信やホストへのポート公開は行わない。
-- HTTPSを終端したプロキシからの転送を想定し、HSTS、Cookie、公開ページ、セッションのキャッシュ、Origin、CSRF、未認証の書き込み拒否を検証する。
+- HTTPSを終端したプロキシからの転送を想定し、Next.js を通したページ・API・エラー応答の HSTS、Cookie、共有キャッシュの禁止、Origin、CSRF、転送情報の欠落と未認証の書き込み拒否を検証する。実際の証明書やインターネット側の経路は対象外。
 - 空の一覧APIを25回逐次取得し、応答時間の95パーセンタイルが1秒未満か確認する。負荷試験や本番の性能保証には使用しない。
+- Rails と Next.js は非 root、権限追加禁止、コード書き込み不可、作業用一時領域のみ書き込み可能な状態を照合する。3サービスのイメージ ID と導入済み OS パッケージ一覧を `.local/proof/blog-check-*/packages.json` に保存する。パッケージ一覧は脆弱性の網羅的な判定を意味しない。
 - CIではアプリ、起動定義、試験スクリプトの変更時に production ジョブで選択する。配備、証明書、外部認証、実データは検証範囲に含めない。
 
 ## APIと実装の境界
@@ -68,7 +71,9 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 | scorecard | OpenSSF Scorecard。結果の外部公開は無効。SARIFは30日間保持 |
 | backend-performance | 隔離した本番モードの起動・権限と一覧APIの応答時間 |
 | playwright | PC・モバイルの操作、キーボード、表示幅、アクセシビリティ |
-| dependencies | Gemのアドバイザリー、npm監査とWebの検証 |
+| dependencies | Python の配布物と勧告、Gem のアドバイザリー、npm 監査と Web の検証 |
 | all | 上記すべて |
 
 [Dependabot](../../.github/dependabot.yml)は実行環境ごとの依存更新を毎週提案する。更新の自動マージは行わない。判定不能や外部サービスのエラーは対象の実行結果を確認し、検査済みとして扱わない。定期実行にはGitHub Actions、CodeQLにはリポジトリ側のコードスキャンが利用できることが必要。
+
+Python の検証環境は SHA-256 を指定した wheel のみを使用する。`python3 scripts/check_python_dependencies.py` は固定した版ごとに [PyPI のリリース情報](https://docs.pypi.org/api/json/) と照合する。配布停止、固定ハッシュの不一致、有効な勧告、取得失敗があれば失敗する。更新時は信頼する配布元と版を確認し、対象 wheel のハッシュも同時に更新する。

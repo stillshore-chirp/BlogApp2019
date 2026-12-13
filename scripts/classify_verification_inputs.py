@@ -42,6 +42,8 @@ def classify(paths: list[str], *, full: bool = False, retired: frozenset[str] = 
             selected.update({"frontend", "browser", "production"})
         elif name in {"scripts/export_legacy.py", "tests/test_legacy_export.py", "docs/data-migration.md"}:
             selected.update({"governance", "backend"})
+        elif name.startswith("apps/database/"):
+            selected.update({"backend", "browser", "production"})
         elif name in {"bin/blog", "compose.yaml", "docs/api-reference.md", "docs/authentication.md", "docs/openapi.json"} or (
                 name.startswith("apps/backend/") and path.name != "AGENTS.md"):
             selected.update({"backend", "browser", "production"})

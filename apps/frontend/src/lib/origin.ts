@@ -1,4 +1,9 @@
 export const apiHost = "http://backend:3001";
+export function transportHeaders(headers: Headers) {
+  if (site().protocol === "https:")
+    headers.set("Strict-Transport-Security", "max-age=31536000");
+  return headers;
+}
 export function site() {
   const url = new URL(process.env.BLOG_ORIGIN || "http://localhost:3000");
   if (

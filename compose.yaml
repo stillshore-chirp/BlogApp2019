@@ -1,6 +1,16 @@
+x-runtime: &runtime
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 512
+x-updates: &updates
+  PATCH_DATE: ${BLOG_PATCH_DATE:-local}
+
 services:
   db:
-    image: postgres:19.0-bookworm
+    build:
+      context: apps/database
+      args: *updates
     environment:
       POSTGRES_USER: blog
       POSTGRES_PASSWORD: ${BLOG_DB_PASSWORD:?Run bin/blog first}
@@ -19,7 +29,13 @@ services:
       target: verification
     profiles: [verification]
   frontend:
-    build: apps/frontend
+    <<: *runtime
+    build:
+      context: apps/frontend
+      args: *updates
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+      - /app/.next/cache:mode=1777,size=64m
     depends_on:
       backend:
         condition: service_healthy
@@ -48,13 +64,23 @@ services:
       BLOG_E2E_KEY: ${BLOG_LOCAL_LOGIN:-}
     shm_size: 1gb
   backend:
-    build: apps/backend
+    <<: *runtime
+    build:
+      context: apps/backend
+      args: *updates
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+      - /app/tmp:mode=1777,size=64m
+      - /app/log:mode=1777,size=16m
+      - /home/blog:uid=1000,gid=1000,mode=0700,size=32m
     depends_on:
       db:
         condition: service_healthy
     environment:
       PGHOST: db
-      PGPASSWORD: ${BLOG_DB_PASSWORD:?Run bin/blog first}
+      BLOG_READ_ONLY: "1"
+      PGUSER: blog_app
+      PGPASSWORD: ${BLOG_APP_PASSWORD:?Run bin/blog first}
       BLOG_LOCAL_LOGIN: ${BLOG_LOCAL_LOGIN:-}
       BLOG_OWNER_EMAIL: ${BLOG_OWNER_EMAIL:-}
       BLOG_OWNER_SUB: ${BLOG_OWNER_SUB:-}

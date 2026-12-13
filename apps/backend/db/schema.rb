@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_000200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_073000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -71,6 +71,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000200) do
     t.index ["follower_id", "following_id"], name: "index_relationships_on_follower_id_and_following_id", unique: true
     t.index ["follower_id"], name: "index_relationships_on_follower_id"
     t.index ["following_id"], name: "index_relationships_on_following_id"
+  end
+
+  create_table "request_counters", force: :cascade do |t|
+    t.string "bucket", limit: 64, null: false
+    t.bigint "hits", null: false
+    t.datetime "expires_at", null: false
+    t.index ["bucket"], name: "index_request_counters_on_bucket", unique: true
+    t.index ["expires_at"], name: "index_request_counters_on_expires_at"
   end
 
   create_table "sessions", force: :cascade do |t|

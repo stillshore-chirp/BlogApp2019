@@ -8,9 +8,6 @@ abort "Unexpected test database" unless Rails.env.test? && ActiveRecord::Base.co
 
 RSpec.configure do |config|
   config.use_transactional_fixtures = true
-  config.before do
-    Rack::Attack.cache.store.clear
-  end
   config.around do |example|
     saved = ENV.to_h.slice("GOOGLE_CLIENT_ID", "BLOG_OWNER_SUB", "BLOG_OWNER_EMAIL", "BLOG_LOCAL_LOGIN")
     ENV.delete("BLOG_LOCAL_LOGIN")
