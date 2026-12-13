@@ -1,0 +1,95 @@
+"""Select CI checks from version-controlled paths and verify their final results."""
+
+import argparse
+import json
+import os
+from pathlib import PurePosixPath
+import subprocess
+import sys
+
+REQUIRED = {"security_text_scan"}
+CHECKS = {"governance", "workflow_contract", "dependency_review"}
+POLICY_FILES = {
+    "AGENTS.md", "requirements-agent-harness.txt",
+    ".github/pull_request_template.md", "docs/testing/index.md",
+}
+WORKFLOW_FILES = {
+    "scripts/classify_verification_inputs.py", "tests/test_verification_inputs.py",
+    ".github/dependabot.yml",
+}
+DEPENDENCIES = {"Gemfile", "Gemfile.lock", "package.json", "package-lock.json",
+                "yarn.lock", "requirements-agent-harness.txt", "Dockerfile"}
+
+
+def classify(paths: list[str], *, full: bool = False) -> set[str]:
+    selected = set(REQUIRED)
+    if full:
+        selected.update(CHECKS - {"dependency_review"})
+    for name in paths:
+        path = PurePosixPath(name)
+        if not name or path.is_absolute() or ".." in path.parts or str(path) != name:
+            raise ValueError("Invalid path in diff")
+        if path.name in DEPENDENCIES or name == ".github/dependabot.yml":
+            selected.add("dependency_review")
+        if name in WORKFLOW_FILES or name.startswith((".github/workflows/", ".github/actions/")):
+            selected.update(CHECKS - {"dependency_review"})
+        elif (name in POLICY_FILES or path.name == "AGENTS.md"
+              or name.startswith((".agents/", ".claude/", ".cursor/", ".codex/",
+                                  ".github/ISSUE_TEMPLATE/", "scripts/", "tests/"))):
+            selected.add("governance")
+        elif name.startswith("docs/") or name in {"README.md", "UserManual.md", "OPERATIONS.md",
+                                                "SECURITY.md", ".gitignore"}:
+            selected.add("governance")
+        elif path.name not in DEPENDENCIES:
+            raise ValueError("Unclassified change. Extend the verification contract.")
+    return selected
+
+
+def changed_paths(base: str, head: str) -> list[str]:
+    import re
+    if not all(re.fullmatch("[0-9a-f]{40}", rev) for rev in (base, head)):
+        raise ValueError("Missing revision")
+    raw = subprocess.run(
+        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...{head}", "--"],
+        capture_output=True, check=True,
+    ).stdout
+    return [name.decode("utf-8") for name in raw.split(b"\0") if name]
+
+
+def verify(selected: set[str], results: dict) -> bool:
+    if not REQUIRED <= selected <= REQUIRED | CHECKS:
+        return False
+    if set(results) != REQUIRED | CHECKS:
+        return False
+    return all(value == ("success" if key in selected else "skipped")
+               for key, value in results.items())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--base")
+    parser.add_argument("--head")
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    if args.verify:
+        needs = json.loads(os.environ["JOB_RESULTS"])
+        scope = needs.pop("verification_scope")
+        if scope["result"] != "success":
+            return 1
+        selected = set(json.loads(scope["outputs"]["checks"]))
+        return int(not verify(selected, {k: v["result"] for k, v in needs.items()}))
+    if args.full and (args.base or args.head):
+        parser.error("Use either --full or --base and --head")
+    try:
+        paths = [] if args.full else changed_paths(args.base or "", args.head or "")
+        selected = classify(paths, full=args.full)
+    except (ValueError, subprocess.CalledProcessError):
+        print("Unable to classify all changes. Check revisions and path rules.", file=sys.stderr)
+        return 1
+    print("checks=" + json.dumps(sorted(selected)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

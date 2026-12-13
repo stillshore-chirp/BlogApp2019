@@ -42,3 +42,10 @@ vendor/bundle
 yarn-debug.log*
 .yarn-integrity
 /erd.pdf
+
+# Local verification
+.venv/
+__pycache__/
+.pytest_cache/
+.plugin-eval/
+.coverage
