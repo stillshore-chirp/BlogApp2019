@@ -39,6 +39,7 @@ def test_backend():
     assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend"}
     assert classify(["apps/backend/Gemfile.lock"]) >= {"backend", "backend_audit", "dependency_review"}
     assert classify(["compose.yaml", "bin/blog"]) >= {"backend", "backend_audit"}
+    assert classify(["scripts/export_legacy.py"]) >= {"backend", "governance"}
     assert classify(["apps/backend/AGENTS.md"]) == REQUIRED | {"governance"}
 
 

@@ -95,6 +95,21 @@ class Stack:
             sys.exit("Backup verification failed.")
         print("Restore and relationship comparison passed.")
 
+    def import_snapshot(self, action):
+        root = LOCAL / "migration"
+        owner = os.environ.get("IMPORT_OWNER_ID", "")
+        if not owner.isascii() or not owner.isdecimal() or not (root / "snapshot.json").is_file():
+            sys.exit("Set IMPORT_OWNER_ID and prepare .local/migration/snapshot.json.")
+        if root.is_symlink() or root.resolve() != root:
+            sys.exit("Migration directory must be local.")
+        self.compose("build", "backend")
+        self.db()
+        self.rails("bin/rails", "db:prepare")
+        self.env.update(IMPORT_OWNER_ID=owner, IMPORT_MODE=action.split("-")[0])
+        self.compose("run", "--rm", "-T", "--no-deps", "-v", str(root) + ":/migration:ro",
+                     "-e", "IMPORT_OWNER_ID", "-e", "IMPORT_MODE", "backend",
+                     "bin/rails", "runner", "script/import.rb")
+
     def audit(self):
         self.compose("build", "audit")
         self.compose("run", "--rm", "-T", "--no-deps", "audit", "bundle", "exec",
@@ -115,6 +130,8 @@ def main(action):
                 stack.audit()
         finally:
             stack.compose("down", "--volumes", "--remove-orphans", "--rmi", "local")
+    elif action in ("check-import", "apply-import"):
+        Stack().import_snapshot(action)
     elif action in ("up", "stop", "status"):
         stack = Stack()
         if action == "up":
@@ -127,7 +144,7 @@ def main(action):
         else:
             stack.compose("ps", "--format", "{{.Service}} {{.State}} {{.Health}}")
     else:
-        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit")
+        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import")
 
 
 if __name__ == "__main__":
