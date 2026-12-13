@@ -985,6 +985,9 @@ dialog::backdrop {
   flex: none;
   align-self: center;
 }
+.rows li > div {
+  min-width: 0;
+}
 .rows a {
   display: block;
 }

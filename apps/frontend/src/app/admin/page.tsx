@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { owner, read } from "@/lib/server";
-import { articles, type Query, pageNumber, one } from "@/lib/contracts";
+import {
+  articles,
+  type Query,
+  pageNumber,
+  one,
+  dateText,
+} from "@/lib/contracts";
 import { Pager, Blank, Byline } from "@/ui/reading";
 import { ArrowLeftRight, PenLine } from "lucide-react";
 export const metadata = { title: "管理画面", robots: { index: false } };
@@ -73,6 +79,19 @@ export default async function Admin({
                 <Link href={"/articles/" + a.id}>
                   {a.title.trim() || "無題の下書き"}
                 </Link>
+                {collection === "draft" && (
+                  <div className="muted">
+                    <time dateTime={a.updated_at}>
+                      {dateText(a.updated_at, true)} 更新
+                    </time>
+                    {a.excerpt && (
+                      <div>
+                        {Array.from(a.excerpt).slice(0, 42).join("")}
+                        {Array.from(a.excerpt).length > 42 ? "…" : ""}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {collection === "published" && (
                   <Link
                     className="muted"

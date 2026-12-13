@@ -481,7 +481,12 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(heading("下書きの記事")).toBeVisible();
   await capture(page, "18-drafts");
   await access("drafts");
-  await link("続きを書く").click();
+  await main
+    .locator(".rows li")
+    .filter({ hasText: "週末の散策を記録します。" })
+    .first()
+    .getByRole("link", { name: "続きを書く" })
+    .click();
   await expect(page.getByLabel("本文", { exact: true })).toHaveValue(
     "週末の散策を記録します。",
   );
@@ -489,7 +494,9 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
     "週末の手帖",
   );
   await page.getByLabel("タイトル").fill(draftTitle);
-  await page.getByLabel("公開範囲").selectOption("private");
+  await page
+    .getByRole("combobox", { name: "公開範囲", exact: true })
+    .selectOption("private");
   await button("非公開で保存する").scrollIntoViewIfNeeded();
   await capture(page, "19-save-private");
   await button("非公開で保存する").click();
@@ -512,9 +519,17 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await page.goto("/admin");
   await link("非公開").click();
   await expect(main.getByText(draftTitle)).toBeVisible();
-  await main.getByRole("link", { name: "編集", exact: true }).click();
-  await expect(page.getByLabel("公開範囲")).toHaveValue("private");
-  await page.getByLabel("公開範囲").selectOption("published");
+  await main
+    .locator(".rows li")
+    .filter({ hasText: draftTitle })
+    .getByRole("link", { name: "編集", exact: true })
+    .click();
+  await expect(
+    page.getByRole("combobox", { name: "公開範囲", exact: true }),
+  ).toHaveValue("private");
+  await page
+    .getByRole("combobox", { name: "公開範囲", exact: true })
+    .selectOption("published");
   await button("この記事を公開する").click();
   await expect(heading(draftTitle)).toBeVisible();
   await expect(page.getByLabel("コメントを書く")).toBeVisible();
@@ -555,6 +570,7 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await main
     .locator(".note")
     .filter({ hasText: "九つ目の記録" })
+    .filter({ hasText: draftTitle })
     .getByRole("link", { name: /コメントした記事/ })
     .click();
   await expect(heading(draftTitle)).toBeVisible();
