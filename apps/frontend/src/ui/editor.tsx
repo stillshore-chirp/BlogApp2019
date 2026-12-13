@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 
 import { write, FormFailure } from "@/lib/client";
 import { changed, preview, type Detail, type Profile } from "@/lib/contracts";
+import { DraftWriter, initial } from "@/lib/draft-writer";
+import type { Copy, Fields } from "@/lib/draft-copy";
 import { Hint } from "./hint";
 import { PlaceLink } from "./place-link";
 import { Photo, Prose, Avatar, Name } from "./reading";
@@ -65,21 +67,72 @@ function Upload({ name, exists }: { name: string; exists: boolean }) {
     </>
   );
 }
-export function Editor({ article }: { article?: Detail }) {
+export function Editor({
+  article,
+  secret,
+  copy,
+}: {
+  article?: Detail;
+  secret: string;
+  copy?: Copy;
+}) {
   const canDraft = !article || article.publication === "draft";
-  const [visibility, setVisibility] = useState(
-    article?.publication === "private" ? "private" : "published",
+  const [visibility, setVisibility] = useState<Fields["visibility"]>(
+    copy?.data.visibility ??
+      (article?.publication === "private" ? "private" : "published"),
   );
   const tags =
     article?.publication === "draft" || article?.publication === "private"
       ? (article.pending_tags ?? [])
       : (article?.tags.map((t) => t.name) ?? []);
-  const [title, setTitle] = useState(article?.title ?? "");
+  const [title, setTitle] = useState(copy?.data.title ?? article?.title ?? "");
   const [invalid, setInvalid] = useState<"title" | "body" | "tag_list" | null>(
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const [body, setBody] = useState(article?.body ?? "");
+  const [body, setBody] = useState(copy?.data.body ?? article?.body ?? "");
+  const [tagText, setTagText] = useState(copy?.data.tags ?? tags.join(", "));
+  const [note, setNote] = useState(
+    copy?.data.note ?? article?.update_note ?? false,
+  );
+  const [progress, setProgress] = useState(initial);
+  const [writer] = useState(() =>
+    canDraft ? new DraftWriter(secret, article, copy, setProgress) : null,
+  );
+  const sameArticle = !progress.detached;
+  const previous = useRef<Fields | null>(null);
+  useLayoutEffect(() => writer?.start(), [writer]);
+  useLayoutEffect(() => {
+    if (!writer) return;
+    const fields = { title, body, tags: tagText, note, visibility };
+    const last = previous.current;
+    previous.current = fields;
+    if (!last && !copy) return;
+    if (
+      last &&
+      last.title === title &&
+      last.body === body &&
+      last.tags === tagText &&
+      last.note === note &&
+      last.visibility === visibility
+    )
+      return;
+    if (
+      !copy &&
+      !article &&
+      last &&
+      !last.title &&
+      !last.body &&
+      !last.tags &&
+      !last.note &&
+      !title &&
+      !body &&
+      !tagText &&
+      !note
+    )
+      return;
+    writer.change(fields);
+  }, [writer, title, body, tagText, note, visibility, copy, article]);
   const [html, setHtml] = useState<string | null>(null);
   const { run, error, pending, clearError } = useTask();
   const target = article ? "articles/" + article.id : "articles";
@@ -152,6 +205,7 @@ export function Editor({ article }: { article?: Detail }) {
               reject("body", "本文を記載してください。");
             }
             const data = readForm(form, "article");
+            if (!sameArticle) data.delete("article[remove_image]");
             const names = [
               ...new Set(
                 String(data.get("article[tag_list]") ?? "")
@@ -174,18 +228,65 @@ export function Editor({ article }: { article?: Detail }) {
             );
             if (article)
               data.set("article[lock_version]", String(article.lock_version));
-            const entry = await write(
-              target,
-              article ? "PATCH" : "POST",
-              changed,
-              data,
-            );
+            const entry = writer
+              ? await writer.submit(data)
+              : await write(target, article ? "PATCH" : "POST", changed, data);
             window.location.assign(
               draft ? "/admin?collection=draft" : "/articles/" + entry.id,
             );
           });
         }}
       >
+        {writer && (
+          <div className="autosave">
+            <output>
+              {copy ? "復元した原稿です。 " : ""}
+              {progress.message}
+            </output>
+            <Link href="/admin?collection=draft" prefetch={false}>
+              下書き一覧
+            </Link>
+            {progress.localError && (
+              <div>
+                ブラウザに保存できません。サーバーへの保存を確認してから閉じてください。
+              </div>
+            )}
+            {progress.failure && (
+              <div>
+                自動保存を完了できません。
+                <Failure error={progress.failure} />
+                {progress.failure.status !== 409 ? (
+                  <button type="button" onClick={writer.retry}>
+                    自動保存を再試行
+                  </button>
+                ) : (
+                  <>
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      href="/admin?collection=draft"
+                    >
+                      別のタブで下書きを確認
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "元の記事は変更しません。画像を除き、この画面の内容を新しい下書きに保存しますか？",
+                          )
+                        )
+                          writer.fork();
+                      }}
+                    >
+                      別の下書きとして保存
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <fieldset disabled={pending}>
           <label className="input-group">
             <span>タイトル</span>
@@ -284,8 +385,18 @@ export function Editor({ article }: { article?: Detail }) {
             </div>
           </div>
           <div className="upload">
-            {article?.image_id && <Photo id={article.image_id} small />}
-            <Upload name="article" exists={!!article?.image_id} />
+            {sameArticle && article?.image_id && (
+              <Photo id={article.image_id} small />
+            )}
+            <Upload
+              name="article"
+              exists={sameArticle && !!article?.image_id}
+            />
+            {writer && (
+              <p className="help">
+                画像の変更は「下書きに保存」または投稿時に反映されます。
+              </p>
+            )}
           </div>
           <label className="input-group">
             <span>タグ</span>
@@ -293,7 +404,8 @@ export function Editor({ article }: { article?: Detail }) {
               name="article[tag_list]"
               placeholder="タグを追加（カンマ区切りで5件まで）"
               aria-invalid={invalid === "tag_list"}
-              defaultValue={tags.join(", ")}
+              value={tagText}
+              onChange={(e) => setTagText(e.target.value)}
             />
           </label>
           {invalid === "tag_list" && <Failure error={error} />}
@@ -302,7 +414,8 @@ export function Editor({ article }: { article?: Detail }) {
               type="checkbox"
               name="article[update_note]"
               value="1"
-              defaultChecked={article?.update_note}
+              checked={note}
+              onChange={(e) => setNote(e.target.checked)}
             />
             アップデートのお知らせ
           </label>
@@ -320,7 +433,13 @@ export function Editor({ article }: { article?: Detail }) {
                 公開範囲
                 <select
                   value={visibility}
-                  onChange={(event) => setVisibility(event.target.value)}
+                  onChange={(event) =>
+                    setVisibility(
+                      event.target.value === "private"
+                        ? "private"
+                        : "published",
+                    )
+                  }
                 >
                   <option value="published">公開</option>
                   <option value="private">非公開</option>
@@ -350,12 +469,12 @@ export function Editor({ article }: { article?: Detail }) {
           </section>
         </fieldset>
       </form>
-      {article && (
+      {article && sameArticle && (!writer || !progress.dirty) && (
         <Remove
           path={target}
           label="記事を削除"
           prompt="記事と画像、コメント・いいねを削除します。元に戻せません。削除しますか？"
-          version={article.lock_version}
+          version={progress.target?.version ?? article.lock_version}
           back="/admin"
         />
       )}

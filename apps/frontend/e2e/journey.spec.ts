@@ -183,8 +183,9 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(previewTab).toBeFocused();
   await capture(page, "05-preview");
   await access("editor");
+  await expect(page.getByText("下書きを自動保存しました")).toBeVisible();
   await page.route(
-    "**/api/articles",
+    "**/api/articles/*",
     (route) =>
       route.fulfill({
         status: 422,
@@ -583,4 +584,121 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(main.getByText("九つ目の記録", { exact: true })).toBeVisible();
   await expect(main.locator(".note:target")).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test("閉じた原稿を復元し、下書きを再開して競合と二重保存を防ぐ", async ({
+  page,
+  context,
+  browser,
+}, info) => {
+  const key = process.env.BLOG_E2E_KEY;
+  if (!key) throw Error("Missing isolated browser configuration");
+  const title = "自動保存の試験・" + info.project.name;
+  const text = "夕方、川沿いの道を歩いた。";
+  const input = (p: Page) => p.getByLabel("本文", { exact: true });
+  const saved = (p: Page) =>
+    p.getByText("下書きを自動保存しました", { exact: false });
+  const shot = async (p: Page, name: string) => {
+    await p.evaluate(() => document.fonts.ready);
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await p.screenshot({
+      path: "/proof/" + info.project.name + "-draft-" + name + ".png",
+      animations: "disabled",
+    });
+    const audit = await new AxeBuilder({ page: p })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(audit.violations.map((v) => v.id)).toEqual([]);
+  };
+  await page.goto("/login");
+  await page.getByLabel("開発用の鍵").fill(key);
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page.getByRole("link", { name: "新規記事作成" })).toBeVisible();
+  await page.goto("/articles/new");
+  await page.getByLabel("タイトル").fill(title);
+  await page.getByLabel("タグ", { exact: true }).fill("散策");
+  await page.getByLabel("アップデートのお知らせ").check();
+  await input(page).fill(text);
+  await expect(page.getByText(/このブラウザに保存済み/)).toBeVisible();
+  expect(
+    await page.evaluate((s) => JSON.stringify(localStorage).includes(s), text),
+  ).toBe(false);
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto("/admin?collection=draft");
+  await expect(
+    reopened.getByRole("heading", { name: "このブラウザの未同期原稿" }),
+  ).toBeVisible();
+  await shot(reopened, "recover");
+  await reopened.getByRole("link", { name: "原稿を復元" }).press("Enter");
+  await expect(input(reopened)).toHaveValue(text);
+  await expect(reopened.getByLabel("タイトル")).toHaveValue(title);
+  await expect(reopened.getByLabel("タグ", { exact: true })).toHaveValue(
+    "散策",
+  );
+  await expect(reopened.getByLabel("アップデートのお知らせ")).toBeChecked();
+  await expect(saved(reopened)).toBeVisible();
+  await shot(reopened, "saved");
+  await reopened.close();
+
+  const editing = await context.newPage();
+  await editing.goto("/admin?collection=draft");
+  const row = editing.locator(".rows li").filter({ hasText: title });
+  await expect(row).toHaveCount(1);
+  await expect(editing.getByRole("link", { name: "原稿を復元" })).toHaveCount(
+    0,
+  );
+  await row.getByRole("link", { name: "続きを書く" }).click();
+  await expect(input(editing)).toHaveValue(text);
+  const url = new URL(editing.url()).pathname;
+  const api = "/api" + url.replace(/\/edit$/, "");
+  const guest = await browser.newContext();
+  expect(
+    (await guest.request.get(new URL(api, editing.url()).href)).status(),
+  ).toBe(404);
+  await guest.close();
+  const stale = await context.newPage();
+  await stale.goto(url);
+  await expect(input(stale)).toHaveValue(text);
+  await editing.route("**" + api, (r) => r.abort(), { times: 1 });
+  await input(editing).fill(text + " 雨が降った。");
+  await expect(
+    editing.getByRole("button", { name: "自動保存を再試行" }),
+  ).toBeVisible();
+  await shot(editing, "retry");
+  await editing.getByRole("button", { name: "自動保存を再試行" }).click();
+  await expect(saved(editing)).toBeVisible();
+  await input(stale).fill("別タブの原稿");
+  await expect(stale.getByRole("main").getByRole("alert")).toContainText(
+    "変更",
+  );
+  await stale.close();
+  await editing.reload();
+  await expect(input(editing)).toHaveValue(text + " 雨が降った。");
+  await editing.goto("/admin?collection=draft");
+  await editing.getByRole("link", { name: "原稿を復元" }).click();
+  await expect(editing.getByText("別タブの原稿")).toBeVisible();
+  await editing.getByRole("button", { name: "別の下書きとして復元" }).click();
+  await expect(input(editing)).toHaveValue("別タブの原稿");
+  await editing.getByLabel("タイトル").fill(title + "・別稿");
+  await editing.getByRole("button", { name: "下書きに保存" }).click();
+  await expect(row).toHaveCount(2);
+  await expect(editing.getByRole("link", { name: "原稿を復元" })).toHaveCount(
+    0,
+  );
+  for (let i = 2; i > 0; i--) {
+    await row.first().getByRole("link", { name: "続きを書く" }).click();
+    editing.once("dialog", (d) => d.accept());
+    await editing.getByRole("button", { name: "記事を削除" }).click();
+    await expect(
+      editing.getByRole("heading", { name: "管理画面" }),
+    ).toBeVisible();
+    await editing.goto("/admin?collection=draft");
+    await expect(row).toHaveCount(i - 1);
+  }
 });

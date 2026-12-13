@@ -17,7 +17,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testMatch: "journey.spec.ts",
+      testMatch: ["journey.spec.ts", "restart.spec.ts"],
       use: { viewport: { width: 1360, height: 940 } },
     },
     {

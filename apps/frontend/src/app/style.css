@@ -1635,3 +1635,30 @@ fieldset {
     display: block;
   }
 }
+
+.autosave,
+.recovery {
+  background: #fff;
+  color: #283842;
+  border-left: 4px solid #65338c;
+  border-radius: 0.25rem;
+  padding: 0.7rem 1rem;
+  margin-bottom: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.autosave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+.autosave a,
+.recovery a:not(.button) {
+  color: #4b237c;
+  text-decoration: underline;
+}
+.recovery .rows li {
+  flex-wrap: wrap;
+}
