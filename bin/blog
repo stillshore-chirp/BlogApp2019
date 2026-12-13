@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local development and disposable verification, without a shared .env file."""
 from pathlib import Path
+from contextlib import contextmanager
 import hashlib
 import json
 import tempfile
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 LOCAL = ROOT / ".local"
 DATABASE_KEY = LOCAL / "database.key"
+APP_KEY = LOCAL / "app.key"
 LOGIN_KEY = LOCAL / "login.key"
 PROJECT = "blog2019-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
 IDENTITY = ("GOOGLE_CLIENT_ID", "BLOG_OWNER_SUB", "BLOG_OWNER_EMAIL", "BLOG_LOCAL_LOGIN")
@@ -42,20 +44,22 @@ class Stack:
         self.project = PROJECT
         if isolated:
             self.project = "blog-check-" + secrets.token_hex(10)
-            self.env.update(BLOG_DB_PASSWORD=secrets.token_hex(32))
+            self.env.update(BLOG_DB_PASSWORD=secrets.token_hex(32), BLOG_APP_PASSWORD=secrets.token_hex(32))
             for key in (*IDENTITY, "BLOG_PORT", "BLOG_ORIGIN", "BLOG_PUBLIC_CONTACT"):
                 self.env.pop(key, None)
             self.env["BLOG_PORT"] = "0"
         else:
             self.env["BLOG_DB_PASSWORD"] = private_key(DATABASE_KEY)
+            self.env["BLOG_APP_PASSWORD"] = private_key(APP_KEY)
             if LOGIN_KEY.exists():
                 if any(self.env.get(key) for key in IDENTITY):
                     sys.exit("Use one login method at a time.")
                 self.env["BLOG_LOCAL_LOGIN"] = private_key(LOGIN_KEY)
 
     def compose(self, *args, **kwargs):
+        env = kwargs.pop("env", self.env)
         return subprocess.run(["docker", "compose", *self.files, "-p", self.project,
-                               *args], env=self.env, check=True, **kwargs)
+                               *args], env=env, check=True, **kwargs)
 
     def rails(self, *cmd, mode="development", **kwargs):
         return self.compose("run", "--rm", "-T", "--no-deps", "-e", "RAILS_ENV=" + mode,
@@ -66,6 +70,38 @@ class Stack:
 
     def db(self):
         self.compose("up", "-d", "--wait", "db")
+
+    def admin(self, database, sql=None, *, password_for=None, key=None):
+        # psql encrypts passwords locally. Never put keys in SQL or process arguments.
+        args = ["exec", "-T", "db", "psql", "-Xq", "-U", "blog", "-v", "ON_ERROR_STOP=1", "-d", database]
+        if password_for:
+            args += ["-c", "\\password " + password_for]
+            sql = (key + "\n") * 2
+        self.compose(*args, input=sql.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    @contextmanager
+    def migration(self):
+        key = secrets.token_hex(32)
+        self.admin("postgres", password_for="blog_migrate", key=key)
+        try:
+            self.admin("postgres", r"""SELECT format('ALTER ROLE blog_migrate LOGIN VALID UNTIL %L',
+                       now() + interval '15 minutes') \gexec""")
+            yield ["-e", "PGUSER=blog_migrate", "-e", "PGPASSWORD"], dict(self.env, PGPASSWORD=key)
+        finally:
+            self.admin("postgres", "ALTER ROLE blog_migrate NOLOGIN PASSWORD NULL;")
+
+    def prepare(self, mode="development"):
+        database = "blog_" + mode
+        if mode in ("test", "production"):
+            self.compose("exec", "-T", "db", "createdb", "-U", "blog", database)
+        scripts = ROOT / "apps/backend/script"
+        self.admin(database, (scripts / "prepare_roles.sql").read_text())
+        self.admin(database, password_for="blog_app", key=self.env["BLOG_APP_PASSWORD"])
+        with self.migration() as (flags, env):
+            self.compose("run", "--rm", "-T", "--no-deps", *flags, "-e", "RAILS_ENV=" + mode, "backend",
+                         "bin/rails", "db:migrate" if mode == "test" else "db:prepare", env=env)
+        self.admin(database, (scripts / "grant_runtime.sql").read_text())
+        self.rails("bin/rails", "runner", "script/check_runtime.rb", mode=mode)
 
     def verify_production(self):
         self.env.update(
@@ -89,7 +125,7 @@ class Stack:
             sys.exit("Unsafe production configuration accepted.")
         finally:
             self.env.pop("BLOG_LOCAL_LOGIN", None)
-        self.rails("bin/rails", "db:prepare", mode="production")
+        self.prepare("production")
         self.compose("up", "-d", "--wait", "backend", "frontend")
         self.compose("exec", "-T", "frontend", "node", "--input-type=module",
                      input=(ROOT / "scripts/check_production.mjs").read_bytes())
@@ -111,7 +147,7 @@ class Stack:
         self.env["BLOG_LOCAL_LOGIN"] = secrets.token_hex(32)
         self.compose("build", "backend", "frontend", "browser")
         self.db()
-        self.rails("bin/rails", "db:prepare")
+        self.prepare()
         self.compose("up", "-d", "--wait", "backend", "frontend")
         proof = LOCAL / "proof" / self.project
         proof.mkdir(mode=0o700, parents=True)
@@ -128,11 +164,14 @@ class Stack:
     def verify_backend(self):
         self.compose("build", "backend")
         self.db()
-        self.test("bin/rails", "db:create", "db:migrate")
+        self.prepare("test")
         self.test("bin/rails", "zeitwerk:check")
         self.rails("bin/rails", "runner", "spec/support/check_routes.rb", mode="test",
                    input=(ROOT / "docs/openapi.json").read_bytes())
-        self.test("bundle", "exec", "rspec")
+        # The import specs exercise sequence resets and table locks with the import role.
+        with self.migration() as (flags, env):
+            self.compose("run", "--rm", "-T", "--no-deps", *flags, "-e", "RAILS_ENV=test", "backend",
+                         "bundle", "exec", "rspec", env=env)
         self.test("bundle", "exec", "rubocop")
         self.test("bundle", "exec", "brakeman", "--no-pager", "-q")
         self.restore_check()
@@ -147,6 +186,13 @@ class Stack:
         pg("createdb", "-U", "blog", "blog_verify_restore")
         dump = pg("pg_dump", "-U", "blog", "-Fc", "blog_test", stdout=subprocess.PIPE).stdout
         pg("pg_restore", "-U", "blog", "--exit-on-error", "-d", "blog_verify_restore", input=dump)
+        self.admin("blog_verify_restore", """
+            DO $$ BEGIN
+              IF (SELECT count(*) FROM sessions) <> 1 THEN RAISE EXCEPTION 'Expected session'; END IF;
+              DELETE FROM sessions;
+              IF EXISTS (SELECT FROM sessions) THEN RAISE EXCEPTION 'Sessions remain'; END IF;
+            END $$;
+        """)
         sql = """SELECT count(*), md5(string_agg(a.title || a.body || c.content || u.username ||
                  t.name || md5(i.data), ',' ORDER BY a.id, c.id, t.id))
                  FROM articles a JOIN users u ON a.user_id = u.id
@@ -158,11 +204,11 @@ class Stack:
                    for name in ("blog_test", "blog_verify_restore")]
         if results[0] != results[1] or not results[0].startswith(b"1|"):
             sys.exit("Backup verification failed.")
-        print("Restore and relationship comparison passed.")
+        print("Restore, session revocation and relationship comparison passed.")
 
     def verify_private_snapshot(self):
         # Run the same command as the operator with 0700 directory and 0600 snapshot.
-        self.rails("bin/rails", "db:prepare")
+        self.prepare()
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             tables = {key: [] for key in ("articles", "tags", "taggings", "likes", "relationships", "comments")}
@@ -171,15 +217,28 @@ class Stack:
             snapshot = root / "snapshot.json"
             snapshot.write_text(json.dumps({"format": 1, "tables": tables}))
             snapshot.chmod(0o600)
-            for mode, state in (("check", "checked"), ("apply", "imported"), ("apply", "unchanged")):
-                self.run_import(root, "1", mode, state)
+            self.run_import(root, "1", "check", "checked")
+            self.run_import(root, "1", "apply", "imported")
+            # Rehearse the upgrade of a populated volume from the original owner.
+            self.admin("blog_development", "ALTER TABLE public.users OWNER TO blog;")
+            self.prepare()
+            self.admin("blog_development", """
+                DO $$ BEGIN
+                  IF NOT EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public'
+                    AND tablename = 'users' AND tableowner = 'blog_migrate') THEN
+                    RAISE EXCEPTION 'Table ownership did not transfer';
+                  END IF;
+                END $$;
+            """)
+            self.run_import(root, "1", "apply", "unchanged")
 
     def run_import(self, root, owner, mode, expected=None):
         self.env.update(IMPORT_OWNER_ID=owner, IMPORT_MODE=mode, SECRET_KEY_BASE=secrets.token_hex(64))
-        result = self.compose("run", "--rm", "-T", "--no-deps", "--user", f"{os.getuid()}:{os.getgid()}",
-                              "-v", str(root) + ":/migration:ro", "-e", "HOME=/tmp", "-e", "SECRET_KEY_BASE",
-                              "-e", "IMPORT_OWNER_ID", "-e", "IMPORT_MODE", "backend",
-                              "bin/rails", "runner", "script/import.rb", stdout=subprocess.PIPE)
+        with self.migration() as (flags, env):
+            result = self.compose("run", "--rm", "-T", "--no-deps", *flags, "--user", f"{os.getuid()}:{os.getgid()}",
+                                  "-v", str(root) + ":/migration:ro", "-e", "HOME=/tmp", "-e", "SECRET_KEY_BASE",
+                                  "-e", "IMPORT_OWNER_ID", "-e", "IMPORT_MODE", "backend",
+                                  "bin/rails", "runner", "script/import.rb", env=env, stdout=subprocess.PIPE)
         if expected and ("Import status: " + expected).encode() not in result.stdout:
             sys.exit("Unexpected import result.")
         for status in ("checked", "imported", "unchanged"):
@@ -197,7 +256,7 @@ class Stack:
             sys.exit("Migration directory must be local.")
         self.compose("build", "backend")
         self.db()
-        self.rails("bin/rails", "db:prepare")
+        self.prepare()
         self.run_import(root, owner, action.split("-")[0])
 
     def audit(self):
@@ -241,7 +300,7 @@ def main(action):
         if action == "up":
             stack.compose("build", "backend", "frontend")
             stack.db()
-            stack.rails("bin/rails", "db:prepare")
+            stack.prepare()
             stack.compose("up", "-d", "--wait", "backend", "frontend")
             print("Local blog ready.")
         elif action == "stop":

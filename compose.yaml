@@ -54,7 +54,8 @@ services:
         condition: service_healthy
     environment:
       PGHOST: db
-      PGPASSWORD: ${BLOG_DB_PASSWORD:?Run bin/blog first}
+      PGUSER: blog_app
+      PGPASSWORD: ${BLOG_APP_PASSWORD:?Run bin/blog first}
       BLOG_LOCAL_LOGIN: ${BLOG_LOCAL_LOGIN:-}
       BLOG_OWNER_EMAIL: ${BLOG_OWNER_EMAIL:-}
       BLOG_OWNER_SUB: ${BLOG_OWNER_SUB:-}
