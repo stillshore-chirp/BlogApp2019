@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { write, FormFailure } from "@/lib/client";
 import { changed, preview, type Detail, type Profile } from "@/lib/contracts";
+import { Hint } from "./hint";
 import { PlaceLink } from "./place-link";
 import { Photo, Prose, Avatar, Name } from "./reading";
 import { useTask, Failure, Remove } from "./actions";
@@ -314,16 +315,21 @@ export function Editor({ article }: { article?: Detail }) {
                 <span>途中の原稿は管理画面の「下書き」から再開できます。</span>
               </div>
             )}
-            <label>
-              公開範囲
-              <select
-                value={visibility}
-                onChange={(event) => setVisibility(event.target.value)}
-              >
-                <option value="published">公開</option>
-                <option value="private">非公開</option>
-              </select>
-            </label>
+            <div className="hint-row">
+              <label>
+                公開範囲
+                <select
+                  value={visibility}
+                  onChange={(event) => setVisibility(event.target.value)}
+                >
+                  <option value="published">公開</option>
+                  <option value="private">非公開</option>
+                </select>
+              </label>
+              <Hint label="公開範囲の説明">
+                非公開の記事と下書きは運営者のみ閲覧できます。公開を選ぶと、記事とコメントを誰でも読めます。
+              </Hint>
+            </div>
             <p className="help">
               {visibility === "private"
                 ? "運営者だけが閲覧できます。本番移行の対象には含まれません。"

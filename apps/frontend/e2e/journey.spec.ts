@@ -274,6 +274,16 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(card).toBeVisible();
   await capture(page, "10-list");
   await page.getByText("検索条件・並び順").click();
+  const hint = button("検索方法の説明");
+  if (screen === "mobile") await hint.tap();
+  else await hint.hover();
+  await expect(page.getByRole("tooltip")).toContainText("本文・タグ");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await hint.blur();
+  await hint.focus();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByLabel("記事を検索").fill("読書");
   await page.getByLabel("検索対象").selectOption("tag");
   await page.getByLabel("並び順").selectOption("commented");

@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { read, viewer } from "@/lib/server";
 import { articles, one, pageNumber, type Query } from "@/lib/contracts";
 import { Blank, Pager } from "@/ui/reading";
+import { Hint } from "@/ui/hint";
 import { EntryList } from "@/ui/dialogs";
 export default async function Home({
   searchParams,
@@ -74,6 +75,12 @@ export default async function Home({
             >
               <summary>検索条件・並び順</summary>
               <div>
+                <div className="hint-row">
+                  検索のヒント
+                  <Hint label="検索方法の説明">
+                    「すべて」はタイトル・本文・タグを検索します。空欄で並べ替えだけもできます。
+                  </Hint>
+                </div>
                 <label>
                   検索対象
                   <select name="search_in" defaultValue={field}>

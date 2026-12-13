@@ -1559,3 +1559,40 @@ fieldset {
 .place-link button:disabled {
   cursor: not-allowed;
 }
+
+.hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.hint-row label {
+  margin: 0;
+}
+.hint {
+  display: inline-flex;
+  position: relative;
+}
+.hint-row .hint button {
+  padding: 0.2rem;
+  width: 32px;
+  min-height: 32px;
+  color: #174f81;
+  background: #e0effb;
+}
+.hint [role="tooltip"] {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 100%;
+  width: min(14rem, 65vw);
+  border-radius: 0.25rem;
+  background: #192c3d;
+  color: white;
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  box-shadow: 0 0.22rem 0.6rem #1114;
+}
