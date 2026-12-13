@@ -1,0 +1,93 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      github-actions-root-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "bundler"
+    directory: "/apps/backend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:20"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      bundler-backend-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "npm"
+    directory: "/apps/frontend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:40"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      npm-frontend-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      pip-root-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "docker"
+    directory: "/apps/backend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:20"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      docker-backend-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "docker"
+    directory: "/apps/frontend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:40"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      docker-frontend-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
+    groups:
+      docker-compose-root-minor-patch:
+        update-types: [minor, patch]

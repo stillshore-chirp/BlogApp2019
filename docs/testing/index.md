@@ -57,3 +57,18 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 ## APIと実装の境界
 
 [契約検査](../api-reference.md)で生成した成功応答の仕様をフロントエンドとバックエンドの両方で検証する。Vitestは画面部品からのサーバー専用設定の直接参照も検査する。RSpecではアプリケーションコードの行カバレッジを集計し、80%未満を失敗とする。重要な操作と権限境界の試験は行カバレッジとは別に確認する。
+
+## 定期・手動の保守
+
+[定期検査](../../.github/workflows/scheduled-maintenance.yml)は毎週月曜12時（日本時間）にdevelopを検証する。手動実行ではdevelopと対象を選ぶ。検証結果の公開や配備は行わず、CodeQLの検出結果はリポジトリのコードスキャンへ渡す。
+
+| 選択 | 確認内容 |
+|---|---|
+| codeql | Ruby、JavaScript・TypeScript、Pythonの解析 |
+| scorecard | OpenSSF Scorecard。結果の外部公開は無効。SARIFは30日間保持 |
+| backend-performance | 隔離した本番モードの起動・権限と一覧APIの応答時間 |
+| playwright | PC・モバイルの操作、キーボード、表示幅、アクセシビリティ |
+| dependencies | Gemのアドバイザリー、npm監査とWebの検証 |
+| all | 上記すべて |
+
+[Dependabot](../../.github/dependabot.yml)は実行環境ごとの依存更新を毎週提案する。更新の自動マージは行わない。判定不能や外部サービスのエラーは対象の実行結果を確認し、検査済みとして扱わない。定期実行にはGitHub Actions、CodeQLにはリポジトリ側のコードスキャンが利用できることが必要。

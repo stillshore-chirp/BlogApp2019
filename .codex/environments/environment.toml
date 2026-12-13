@@ -1,0 +1,25 @@
+version = 1
+name = "BlogApp2019"
+
+[setup]
+script = '''
+set -e
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-agent-harness.txt
+.venv/bin/python scripts/validate_governance.py
+.venv/bin/python -m pytest -q tests
+docker compose version
+'''
+
+[setup.darwin]
+script = '''
+set -e
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-agent-harness.txt
+.venv/bin/python scripts/validate_governance.py
+.venv/bin/python -m pytest -q tests
+docker compose version
+'''
+
+[cleanup]
+script = ""
