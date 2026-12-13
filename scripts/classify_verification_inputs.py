@@ -33,6 +33,8 @@ def classify(paths: list[str], *, full: bool = False) -> set[str]:
             selected.add("dependency_review")
         if name in WORKFLOW_FILES or name.startswith((".github/workflows/", ".github/actions/")):
             selected.update(CHECKS - {"dependency_review"})
+        elif name in {"scripts/export_legacy.py", "tests/test_legacy_export.py", "docs/data-migration.md"}:
+            selected.update({"governance", "backend"})
         elif name in {"bin/blog", "compose.yaml", "docs/api-reference.md", "docs/authentication.md"} or (
                 name.startswith("apps/backend/") and path.name != "AGENTS.md"):
             selected.add("backend")

@@ -4,6 +4,10 @@ class Image < ApplicationRecord
   class Invalid < StandardError; end
 
   def self.ingest!(io)
+    create!(data: encode(io))
+  end
+
+  def self.encode(io)
     raw = io.read(15.megabytes + 1)
     raise Invalid if raw.blank? || raw.bytesize > 15.megabytes
 
@@ -21,7 +25,7 @@ class Image < ApplicationRecord
       .webpsave_buffer(Q: 82, strip: true)
     raise Invalid if encoded.bytesize > 2.megabytes
 
-    create!(data: encoded)
+    encoded
   rescue Vips::Error
     raise Invalid
   end
