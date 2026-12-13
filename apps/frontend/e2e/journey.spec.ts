@@ -438,6 +438,23 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
     .fill("週末の散策を記録します。");
   await page.getByLabel("タグ", { exact: true }).fill("週末の手帖");
   await expect(page.getByText("残り100文字", { exact: true })).toBeVisible();
+  await page.getByText("地図リンクを追加").click();
+  await page.getByLabel("地名または緯度・経度").fill("架空の公園");
+  await button("本文の末尾に追加").click();
+  await expect(page.getByLabel("本文", { exact: true })).toBeFocused();
+  await page.getByRole("tab", { name: "プレビュー" }).click();
+  await expect(
+    main.getByRole("link", { name: "架空の公園（Google マップ）" }),
+  ).toHaveAttribute(
+    "href",
+    "https://www.google.com/maps/search/?api=1&query=" +
+      encodeURIComponent("架空の公園"),
+  );
+  await capture(page, "17b-map");
+  await page.getByRole("tab", { name: "記述" }).click();
+  await page
+    .getByLabel("本文", { exact: true })
+    .fill("週末の散策を記録します。");
   const tagBox = page.getByLabel("タグ", { exact: true });
   await tagBox.fill("春,夏,秋,冬,散歩,読書");
   await button("下書きに保存").click();

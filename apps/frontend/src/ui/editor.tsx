@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { write, FormFailure } from "@/lib/client";
 import { changed, preview, type Detail, type Profile } from "@/lib/contracts";
+import { PlaceLink } from "./place-link";
 import { Photo, Prose, Avatar, Name } from "./reading";
 import { useTask, Failure, Remove } from "./actions";
 
@@ -132,6 +133,7 @@ export function Editor({ article }: { article?: Detail }) {
         onSubmit={(event) => {
           event.preventDefault();
           const form = event.currentTarget;
+          setInvalid(null);
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           const draft = canDraft && submitter?.getAttribute("value") !== "save";
           void run(async () => {
@@ -268,6 +270,7 @@ export function Editor({ article }: { article?: Detail }) {
                 <Remaining value={body} limit={20000} />
               </p>
               {invalid === "body" && <Failure error={error} />}
+              <PlaceLink body={body} change={setBody} />
             </div>
             <div
               id="preview"

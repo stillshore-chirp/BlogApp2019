@@ -1543,3 +1543,19 @@ fieldset {
   border: 2px solid #b22235;
   scroll-margin-top: 8rem;
 }
+
+.place-link summary {
+  background: #335b73;
+  min-height: 34px;
+}
+.place-link[open] {
+  background: #f2f6fa;
+  padding: 0.7rem;
+  color: #253441;
+}
+.place-link .help {
+  margin: 0.7rem 0;
+}
+.place-link button:disabled {
+  cursor: not-allowed;
+}
