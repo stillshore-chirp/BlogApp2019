@@ -1528,7 +1528,14 @@ fieldset {
 
 #comments,
 .note[id] {
-  scroll-margin-top: 7rem;
+  scroll-margin-top: 12rem;
+}
+.comments .note:target {
+  box-shadow: inset 4px 0 #165c9e;
+  background: #eff6ff;
+}
+.story-social button {
+  min-height: 38px;
 }
 .comments .pager {
   margin-inline: 0;

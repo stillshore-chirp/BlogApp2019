@@ -577,5 +577,10 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(main.locator(".note")).toHaveCount(1);
   await expect(page.getByText("九つ目の記録", { exact: true })).toBeVisible();
   await access("from-activity");
+  const fragment = new URL(page.url()).hash;
+  expect(fragment).toMatch(/^#comment-\d+$/);
+  await page.goto(privatePath + fragment);
+  await expect(main.getByText("九つ目の記録", { exact: true })).toBeVisible();
+  await expect(main.locator(".note:target")).toHaveCount(1);
   expect(errors).toEqual([]);
 });

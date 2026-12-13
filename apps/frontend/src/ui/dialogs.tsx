@@ -341,6 +341,27 @@ export function Article({
   onChange?: () => void;
 }) {
   const path = "articles/" + a.id;
+  useEffect(() => {
+    if (close || a.comment_count <= 8) return;
+    // Existing links can have only a fragment. The server needs the comment ID to locate its page.
+    const locate = () => {
+      const id = /^#comment-([1-9]\d{0,15})$/.exec(window.location.hash)?.[1];
+      if (
+        !id ||
+        !Number.isSafeInteger(Number(id)) ||
+        document.getElementById("comment-" + id)
+      )
+        return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("comment") === id) return;
+      url.searchParams.delete("page");
+      url.searchParams.set("comment", id);
+      window.location.replace(url);
+    };
+    locate();
+    window.addEventListener("hashchange", locate);
+    return () => window.removeEventListener("hashchange", locate);
+  }, [close, a.comment_count, a.comment_page]);
   const unpublished = a.publication === "draft" || a.publication === "private";
   const Heading = close ? "h2" : "h1";
   const actions = close ? (
