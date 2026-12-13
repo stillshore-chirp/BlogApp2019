@@ -101,7 +101,9 @@ class Stack:
         self.admin(database, (scripts / "prepare_roles.sql").read_text())
         self.admin(database, password_for="blog_app", key=self.env["BLOG_APP_PASSWORD"])
         with self.migration() as (flags, env):
-            self.compose("run", "--rm", "-T", "--no-deps", *flags, "-e", "RAILS_ENV=" + mode, "backend",
+            # Rails also prepares test when development is selected unless explicitly scoped.
+            self.compose("run", "--rm", "-T", "--no-deps", *flags, "-e", "SKIP_TEST_DATABASE=1",
+                         "-e", "RAILS_ENV=" + mode, "backend",
                          "bin/rails", "db:migrate" if mode == "test" else "db:prepare", env=env)
         self.admin(database, (scripts / "grant_runtime.sql").read_text())
         self.rails("bin/rails", "runner", "script/check_runtime.rb", mode=mode)
