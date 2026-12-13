@@ -1603,3 +1603,28 @@ fieldset {
   line-height: 1.6;
   box-shadow: 0 0.22rem 0.6rem #1114;
 }
+
+@media (min-width: 850px) {
+  .page-head:has(.search-options[open]) {
+    align-items: flex-start;
+  }
+  .page-head search:has(.search-options[open]) {
+    width: min(32rem, 65%);
+  }
+  .search-options[open] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+    gap: 0 0.55rem;
+    align-items: end;
+  }
+  .search-options .hint-row {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .search-options[open] label {
+    margin: 0;
+  }
+  .search-options[open] select {
+    display: block;
+  }
+}
