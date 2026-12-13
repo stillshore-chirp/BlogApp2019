@@ -78,6 +78,16 @@ updates:
     groups:
       docker-frontend-minor-patch:
         update-types: [minor, patch]
+  - package-ecosystem: "docker"
+    directory: "/apps/database"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:50"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依存関係更新"
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:

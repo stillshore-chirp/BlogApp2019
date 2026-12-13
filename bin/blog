@@ -2,6 +2,7 @@
 """Local development and disposable verification, without a shared .env file."""
 from pathlib import Path
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import hashlib
 import json
 import tempfile
@@ -38,6 +39,7 @@ def private_key(path):
 class Stack:
     def __init__(self, *, isolated=False):
         self.env = dict(os.environ, COMPOSE_DISABLE_ENV_FILE="1")
+        self.env["BLOG_PATCH_DATE"] = datetime.now(timezone.utc).date().isoformat()
         for key in ("COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_PROJECT_NAME", "COMPOSE_ENV_FILES"):
             self.env.pop(key, None)
         self.files = ["-f", "compose.yaml"]
@@ -69,6 +71,7 @@ class Stack:
         self.rails(*cmd, mode="test")
 
     def db(self):
+        self.compose("build", "db")
         self.compose("up", "-d", "--wait", "db")
 
     def admin(self, database, sql=None, *, password_for=None, key=None):
@@ -127,8 +130,30 @@ class Stack:
             self.env.pop("BLOG_LOCAL_LOGIN", None)
         self.prepare("production")
         self.compose("up", "-d", "--wait", "backend", "frontend")
+        self.verify_images()
         self.compose("exec", "-T", "frontend", "node", "--input-type=module",
                      input=(ROOT / "scripts/check_production.mjs").read_bytes())
+
+    def verify_images(self):
+        proof = LOCAL / "proof" / self.project
+        proof.mkdir(mode=0o700, parents=True)
+        inventory = {}
+        for service, source in (("backend", "app/controllers/application_controller.rb"),
+                                ("frontend", "server.js"), ("db", None)):
+            if source:
+                self.compose("exec", "-T", service, "sh", "-ec",
+                             'test "$(id -u)" -ne 0 && test -r "$1" && test ! -w "$1" && '
+                             'test ! -w /app && test -w /tmp && grep -q "^NoNewPrivs:[[:space:]]*1" /proc/self/status',
+                             "check", source)
+            packages = self.compose("exec", "-T", service, "dpkg-query", "-W",
+                                    "-f=${binary:Package}\\t${Version}\\n", stdout=subprocess.PIPE)
+            contents = dict(line.split("\t") for line in packages.stdout.decode().splitlines())
+            image = self.compose("images", "-q", service, stdout=subprocess.PIPE).stdout.decode().strip()
+            if not contents or not image:
+                sys.exit("Missing runtime inventory.")
+            inventory[service] = {"image": image, "packages": contents}
+        (proof / "packages.json").write_text(json.dumps(inventory, indent=2) + "\n")
+        print("Image verification passed:", proof.relative_to(ROOT))
 
     def api_schema(self):
         output = self.compose("run", "--rm", "-T", "--no-deps", "checks",

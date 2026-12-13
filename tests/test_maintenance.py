@@ -44,5 +44,20 @@ def test_dependency_updates_cover_the_active_stack():
     pairs = {(i["package-ecosystem"], i["directory"]) for i in doc["updates"]}
     assert pairs == {("bundler", "/apps/backend"), ("npm", "/apps/frontend"), ("pip", "/"),
                      ("docker", "/apps/backend"), ("docker", "/apps/frontend"),
-                     ("docker-compose", "/"), ("github-actions", "/")}
+                     ("docker", "/apps/database"), ("docker-compose", "/"), ("github-actions", "/")}
     assert all(i["schedule"]["interval"] == "weekly" for i in doc["updates"])
+
+
+def test_runtime_builds_and_privileges():
+    compose = yaml.safe_load(Path("compose.yaml").read_text())
+    for service in ["backend", "frontend", "db"]:
+        cfg = compose["services"][service]
+        assert "PATCH_DATE" in cfg["build"]["args"]
+        dockerfile = (Path(cfg["build"]["context"]) / "Dockerfile").read_text()
+        bases = re.findall(r"^FROM (\S+)", dockerfile, re.M)
+        assert any("@" in image for image in bases)
+        assert all(re.search(r"@sha256:[0-9a-f]{64}$", image) for image in bases if ":" in image)
+        assert "APT::Update::Error-Mode=any" in dockerfile and "dist-upgrade" in dockerfile
+        if service != "db":
+            assert cfg["read_only"] and cfg["cap_drop"] == ["ALL"]
+            assert "no-new-privileges:true" in cfg["security_opt"]

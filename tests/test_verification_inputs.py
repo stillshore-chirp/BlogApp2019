@@ -44,6 +44,7 @@ def test_backend():
 
 
 def test_combined_app_gates():
+    assert classify(["apps/database/Dockerfile"]) >= {"backend", "browser", "production", "dependency_review"}
     assert classify(["apps/frontend/src/ui/editor.tsx"]) == REQUIRED | {"frontend", "browser", "production"}
     assert classify(["apps/frontend/package-lock.json"]) >= {"frontend", "browser", "dependency_review"}
     for path in ["docs/api-reference.md", "docs/authentication.md", "docs/openapi.json", "compose.yaml", "bin/blog"]:
