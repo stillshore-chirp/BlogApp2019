@@ -221,6 +221,15 @@ class Stack:
         self.admin("blog_verify_restore", """
             DO $$ BEGIN
               IF (SELECT count(*) FROM sessions) <> 1 THEN RAISE EXCEPTION 'Expected session'; END IF;
+              IF (SELECT count(*) FROM articles WHERE publication = 'published') <> 1
+                OR (SELECT count(*) FROM articles WHERE publication = 'draft' AND NOT published_once
+                    AND body = '下書きの原稿' AND pending_tags = ARRAY['未公開の分類']) <> 1
+                OR (SELECT count(*) FROM articles WHERE publication = 'private' AND NOT published_once
+                    AND body = '保存用の内容') <> 1
+                OR (SELECT count(*) FROM bookmarks b JOIN articles a ON b.article_id = a.id
+                    WHERE b.user_id = a.user_id AND a.publication = 'published') <> 1 THEN
+                RAISE EXCEPTION 'Article state or bookmark mismatch';
+              END IF;
               DELETE FROM sessions;
               IF EXISTS (SELECT FROM sessions) THEN RAISE EXCEPTION 'Sessions remain'; END IF;
             END $$;

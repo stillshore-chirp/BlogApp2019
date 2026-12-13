@@ -25,7 +25,10 @@ export default async function UserPage({
     redirect("/users/" + one(input.id));
   if (raw === "show") redirect("/users");
   const id = recordId(raw);
-  const kind = one(input.tab);
+  const tab = one(input.tab);
+  const kind = ["comments", "likes", "following", "followers"].includes(tab)
+    ? tab
+    : "";
   const comments = kind === "comments",
     likes = kind === "likes",
     group = kind === "following" || kind === "followers";

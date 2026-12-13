@@ -160,6 +160,7 @@ h2 {
   font-weight: 500;
 }
 main {
+  scroll-margin-top: 8rem;
   outline: 0;
   min-width: 0;
   padding-bottom: 2rem;
@@ -304,6 +305,9 @@ search {
 }
 .search:focus-within {
   outline: 3px solid #ffd442;
+}
+.filter a {
+  text-decoration: underline;
 }
 .filter {
   margin: 0 5% 1rem;
@@ -766,6 +770,8 @@ dialog::backdrop {
   min-height: 55vh;
 }
 .story-social {
+  flex-wrap: wrap;
+  gap: 0.5rem;
   background: olive;
   display: flex;
   justify-content: center;
@@ -978,6 +984,9 @@ dialog::backdrop {
 .rows .button {
   flex: none;
   align-self: center;
+}
+.rows li > div {
+  min-width: 0;
 }
 .rows a {
   display: block;
@@ -1435,4 +1444,194 @@ fieldset {
 }
 .transfer-review time {
   font-size: 0.82rem;
+}
+
+.save-panel {
+  background: white;
+  padding: 0.9rem 1rem;
+  border-radius: 0.25rem;
+  color: #29333b;
+}
+.save-panel label,
+.draft-action {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.draft-action {
+  border-bottom: 1px solid #cdd4da;
+  margin-bottom: 0.8rem;
+  padding-bottom: 0.8rem;
+  font-size: 0.86rem;
+}
+.save-panel select,
+.search-options select {
+  background: #fff;
+  color: #26343e;
+  border: 1px solid #697784;
+  border-radius: 0.2rem;
+  min-height: 34px;
+  padding: 0.25rem 0.4rem;
+  font: inherit;
+}
+.library {
+  border-bottom: 1px solid #506779;
+  margin: 1.2rem 0 0.6rem;
+}
+.library a {
+  padding: 0.45rem 0.8rem;
+  background: #eaf1f9;
+  color: #194b86;
+}
+.library a[aria-current] {
+  background: #165c9e;
+  color: #fff;
+}
+
+.search-options {
+  margin: 0.2rem 6.5% 0.45rem 0;
+  font-size: 0.82rem;
+}
+.search-options summary {
+  display: list-item;
+  background: #11271efa;
+  color: #fff;
+  font-size: 0.82rem;
+  text-align: left;
+}
+.search-options > div {
+  padding: 0.55rem;
+  background: white;
+  color: #283842;
+  border-radius: 0 0 0.25rem 0.25rem;
+}
+.search-options :is(select, button) {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+@media (max-width: 520px) {
+  .page-head search {
+    width: 94%;
+    margin: 0 auto;
+  }
+  .page-head .search,
+  .search-options {
+    margin-right: 0;
+  }
+  .search-options summary {
+    width: max-content;
+    margin-left: auto;
+  }
+}
+
+#comments,
+.note[id] {
+  scroll-margin-top: 12rem;
+}
+.comments .note:target {
+  box-shadow: inset 4px 0 #165c9e;
+  background: #eff6ff;
+}
+.story-social button {
+  min-height: 38px;
+}
+.comments .pager {
+  margin-inline: 0;
+}
+
+.remaining {
+  font-variant-numeric: tabular-nums;
+}
+.length-bar {
+  color: #fff;
+  background: #18251e;
+  width: max-content;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.8rem;
+  margin: -0.45rem 0 0.4rem auto;
+  border-radius: 0.15rem;
+}
+.editor [aria-invalid="true"] {
+  border: 2px solid #b22235;
+  scroll-margin-top: 8rem;
+}
+
+.place-link summary {
+  background: #335b73;
+  min-height: 34px;
+}
+.place-link[open] {
+  background: #f2f6fa;
+  padding: 0.7rem;
+  color: #253441;
+}
+.place-link .help {
+  margin: 0.7rem 0;
+}
+.place-link button:disabled {
+  cursor: not-allowed;
+}
+
+.hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.hint-row label {
+  margin: 0;
+}
+.hint {
+  display: inline-flex;
+  position: relative;
+}
+.hint-row .hint button {
+  padding: 0.2rem;
+  width: 32px;
+  min-height: 32px;
+  color: #174f81;
+  background: #e0effb;
+}
+.hint [role="tooltip"] {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 100%;
+  width: min(14rem, 65vw);
+  border-radius: 0.25rem;
+  background: #192c3d;
+  color: white;
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  box-shadow: 0 0.22rem 0.6rem #1114;
+}
+
+@media (min-width: 850px) {
+  .page-head:has(.search-options[open]) {
+    align-items: flex-start;
+  }
+  .page-head search:has(.search-options[open]) {
+    width: min(32rem, 65%);
+  }
+  .search-options[open] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+    gap: 0 0.55rem;
+    align-items: end;
+  }
+  .search-options .hint-row {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .search-options[open] label {
+    margin: 0;
+  }
+  .search-options[open] select {
+    display: block;
+  }
 }

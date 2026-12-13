@@ -26,7 +26,7 @@ BEGIN
   -- sequences owned by columns follows their tables.
   FOR target IN
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner = 'blog'
-      AND tablename IN ('schema_migrations', 'ar_internal_metadata', 'articles', 'comments',
+      AND tablename IN ('schema_migrations', 'ar_internal_metadata', 'articles', 'bookmarks', 'comments',
                         'images', 'likes', 'login_receipts', 'relationships', 'sessions',
                         'taggings', 'tags', 'users')
   LOOP

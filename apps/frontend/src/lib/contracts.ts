@@ -71,11 +71,16 @@ export const summary = base.extend({
   excerpt_html: z.string(),
 });
 export const detail = base.extend({
+  comment_count: count,
+  comment_page: count.min(1),
   html: z.string(),
   comments: z.array(comment),
   body: z.string().optional(),
   lock_version: count.optional(),
+  bookmarked: z.boolean().optional(),
   liked: z.boolean().optional(),
+  publication: z.enum(["published", "private", "draft"]).optional(),
+  pending_tags: z.array(z.string()).optional(),
 });
 export type Summary = z.infer<typeof summary>;
 export type Detail = z.infer<typeof detail>;

@@ -292,4 +292,169 @@ RSpec.describe "Blog", type: :request do
     2.times { urls.each { |url| delete url, headers: csrf } }
     expect([ Like.count, Relationship.count ]).to eq([ 0, 0 ])
   end
+
+  it "retains incomplete drafts privately and dates them on first publication only" do
+    sign_in
+    post "/api/articles", params: { article: { publication: "draft", tag_list: "準備中", body: "書きかけ" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    draft = Article.sole
+    expect(json).to include("title" => "", "publication" => "draft", "pending_tags" => [ "準備中" ])
+    expect(Tag.count).to eq(0)
+    get "/api/articles", params: { collection: "draft" }
+    expect(json["items"].pluck("id")).to eq([ draft.id ])
+    get "/api/articles"
+    expect(json["total"]).to eq(0)
+    url = "/api/articles/#{draft.id}"
+    patch url, params: { article: { publication: "published", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect(draft.reload.publication).to eq("draft")
+    travel 10.minutes
+    patch url, params: { article: { title: "完成", publication: "published", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(draft.reload.created_at).to be_within(1.second).of(Time.current)
+    first = draft.created_at
+    expect(draft.tags.pluck(:name)).to eq([ "準備中" ])
+    %w[private published].each do |state|
+      travel 1.minute
+      patch url, params: { article: { publication: state, lock_version: draft.lock_version } }, headers: csrf, as: :json
+      expect(draft.reload.publication).to eq(state)
+      expect(draft.created_at).to eq(first)
+    end
+    patch url, params: { article: { publication: "draft", lock_version: draft.lock_version } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+  end
+
+  it "limits new tags without discarding legacy tags or silently accepting invalid visibility" do
+    sign_in
+    fields = { title: "記録", body: "本文", tag_list: "1,2,3,4,5,6" }
+    post "/api/articles", params: { article: fields }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect(Article.count).to eq(0)
+    fields[:tag_list] = "1,2,3,4,5、5"
+    post "/api/articles", params: { article: fields.merge(publication: [ "draft" ]) }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+    post "/api/articles", params: { article: fields }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    item = Article.sole
+    item.tags << Tag.create!(name: "移行")
+    patch "/api/articles/#{item.id}", params: { article: { lock_version: 0, tag_list: "1,2,3,4,5,移行", title: "変更" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(item.reload.tags.count).to eq(6)
+  end
+
+  it "restricts unpublished entries, associated records and images across every public surface" do
+    sign_in
+    image = Rack::Test::UploadedFile.new(StringIO.new(Vips::Image.black(48, 24).pngsave_buffer), "image/png", original_filename: "cover.png")
+    post "/api/articles", params: { article: { title: "合成タイトル", body: "確認本文", image:, update_note: true } }, headers: csrf
+    expect(response).to have_http_status(:created)
+    item = Article.sole
+    item.comments.create!(content: "合成コメント", user: author)
+    item.likes.create!(user: author)
+    url = "/api/articles/#{item.id}"
+    photo = "/api/images/#{item.image_id}"
+    get photo
+    expect(Vips::Image.webpload_buffer(response.body).width).to eq(48)
+    patch url, params: { article: { publication: "private", tag_list: "新規の分類", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(json["publication"]).to eq("private")
+    expect(item.reload.comments.count).to eq(1)
+    get photo
+    expect(response.media_type).to eq("image/webp")
+    post "/api/article_exports", params: { article_ids: [ item.id ] }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    get "/api/articles", params: { collection: "private" }
+    expect(json["total"]).to eq(1)
+    Session.update_all(expires_at: 1.minute.ago)
+    [ url, photo ].each do |path|
+      get path
+      expect(response).to have_http_status(:not_found)
+    end
+    get "/api/articles", params: { collection: "private" }
+    expect(response).to have_http_status(:unauthorized)
+    get "/api/users/#{author.id}"
+    expect(json).to include("comment_count" => 0, "like_count" => 0, "comments" => [])
+    get "/api/users/#{item.user_id}"
+    expect(json["article_count"]).to eq(0)
+    get "/api/users"
+    expect(json["items"].sum { |person| person["article_count"] }).to eq(0)
+    get "/api/articles", params: { q: "合成", liked_by: author.id }
+    expect(json["total"]).to eq(0)
+    get "/api/sidebar"
+    expect(json.values).to all(be_empty)
+    get "/api/tags"
+    expect(json["total"]).to eq(0)
+    reset!
+    get url
+    expect(response).to have_http_status(:not_found)
+    get photo
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "searches distinct articles by field, escapes wildcards and sorts by activity" do
+    entry.tags << Tag.create!(name: "春%_") << Tag.create!(name: "春の記録")
+    older = author.articles.create!(title: "春", body: "花", created_at: 3.days.ago, updated_at: 1.day.ago)
+    other = author.articles.create!(title: "夏", body: "春", created_at: 4.days.ago, updated_at: 1.day.from_now)
+    older.likes.create!(user: author)
+    2.times { entry.comments.create!(user: author, content: "追記", created_at: 1.day.ago) }
+    other.comments.create!(user: author, content: "新しい追記")
+    { "title" => older, "body" => other, "tag" => entry }.each do |field, item|
+      get "/api/articles", params: { q: "春", search_in: field }
+      expect(json["items"].pluck("id")).to eq([ item.id ])
+    end
+    get "/api/articles", params: { q: "%_" }
+    expect(json["items"].pluck("id")).to eq([ entry.id ])
+    { "newest" => entry, "updated" => other, "commented" => other, "comments" => entry, "likes" => older }.each do |order, item|
+      get "/api/articles", params: { q: "春", order: }
+      expect(json["total"]).to eq(3)
+      expect(json["items"].first["id"]).to eq(item.id)
+    end
+    get "/api/articles", params: { q: "春", order: "likes", liked_by: author.id }
+    expect(json["items"].pluck("id")).to eq([ older.id ])
+  end
+
+  it "paginates tied comments and follows links from the activity tab" do
+    now = Time.current
+    notes = 10.times.map { |i| entry.comments.create!(user: author, content: "追記#{i}", created_at: now) }
+    url = "/api/articles/#{entry.id}"
+    get url
+    expect(json).to include("comment_page" => 1, "comment_count" => 10)
+    expect(json["comments"].pluck("id")).to eq(notes.first(8).map(&:id))
+    get url, params: { page: 2 }
+    expect(json["comments"].pluck("id")).to eq(notes.last(2).map(&:id))
+    get url, params: { comment: notes.last.id }
+    expect(json["comment_page"]).to eq(2)
+    notes.first(2).each(&:destroy!)
+    get url, params: { page: 2 }
+    expect(json["comment_page"]).to eq(1)
+    expect(json["comments"].size).to eq(8)
+  end
+
+  it "keeps saved articles separate from public likes, author profiles and visitors" do
+    url = "/api/articles/#{entry.id}/bookmark"
+    challenge
+    post url, headers: csrf
+    expect(response).to have_http_status(:unauthorized)
+    expect(Bookmark.count).to eq(0)
+    sign_in
+    2.times { post url, headers: csrf }
+    expect([ Bookmark.count, Like.count ]).to eq([ 1, 0 ])
+    get "/api/articles/#{entry.id}"
+    expect(json["bookmarked"]).to be(true)
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(json["items"].pluck("id")).to eq([ entry.id ])
+    entry.update!(publication: "private")
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(json["total"]).to eq(0)
+    entry.update!(publication: "published")
+    2.times { delete url, headers: csrf }
+    expect(Bookmark.count).to eq(0)
+    post url, headers: csrf
+    delete "/api/session", headers: csrf
+    get "/api/articles/#{entry.id}"
+    expect(json).not_to have_key("bookmarked")
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(response).to have_http_status(:unauthorized)
+    entry.destroy!
+    expect(Bookmark.count).to eq(0)
+  end
 end

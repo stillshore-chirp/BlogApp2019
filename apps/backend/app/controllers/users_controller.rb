@@ -10,7 +10,7 @@ class UsersController < ApplicationController
     end
     records = page_of(users.order(created_at: :desc, id: :desc)).to_a
     ids = records.map(&:id)
-    articles = Article.where(user_id: ids).group(:user_id).count
+    articles = Article.published.where(user_id: ids).group(:user_id).count
     followers = Relationship.where(following_id: ids).group(:following_id).count
     following = Relationship.where(follower_id: ids).group(:follower_id).count
     follows = current_owner&.following_links&.where(following_id: ids)&.pluck(:following_id)
@@ -25,11 +25,12 @@ class UsersController < ApplicationController
 
   def show
     user = User.find(params[:id])
+    comments = user.comments.where(article_id: Article.published.select(:id))
     data = user.public_profile.merge(
-      article_count: user.articles.count, comment_count: user.comments.count,
-      like_count: user.likes.count, follower_count: user.follower_links.count,
+      article_count: user.articles.published.count, comment_count: comments.count,
+      like_count: user.likes.where(article_id: Article.published.select(:id)).count, follower_count: user.follower_links.count,
       following_count: user.following_links.count,
-      comments: page_of(user.comments.includes(:user, article: :user).order(created_at: :desc, id: :desc)).map do |comment|
+      comments: page_of(comments.includes(:user, article: :user).order(created_at: :desc, id: :desc)).map do |comment|
         comment.public_comment.merge(article: { title: comment.article.title,
           created_at: comment.article.created_at, author: comment.article.user.public_profile })
       end

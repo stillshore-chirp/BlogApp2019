@@ -47,6 +47,7 @@ describe("API contract", () => {
     for (const path of [
       "articles",
       "articles/1/comments/4",
+      "articles/1/bookmark",
       "article_exports",
       "article_imports",
       "article_imports/preview",
