@@ -1,0 +1,284 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { writeFileSync } from "node:fs";
+
+test("記事を公開し、コメント・画像・検索・閲覧権限を照合する", async ({
+  page,
+  browser,
+}, info) => {
+  const screen = info.project.name;
+  const title =
+    screen === "desktop" ? "雨の日に読み返すノート" : "港町で過ごす午後";
+  const author = "日記の筆者";
+  const key = process.env.BLOG_E2E_KEY;
+  if (!key) throw new Error("Missing isolated browser configuration");
+  const errors: string[] = [];
+  page.on("pageerror", () => errors.push("browser error"));
+  const capture = async (current: Page, name: string) => {
+    await current.evaluate(() => document.fonts.ready);
+    const overflow = await current.evaluate(() => {
+      const delta = document.documentElement.scrollWidth - window.innerWidth;
+      return delta <= 0
+        ? []
+        : [
+            String(delta),
+            ...Array.from(document.querySelectorAll("body *"))
+              .filter(
+                (el) =>
+                  el.getBoundingClientRect().right > window.innerWidth + 1,
+              )
+              .slice(0, 10)
+              .map((el) => el.tagName + "." + el.className),
+          ];
+    });
+    expect(overflow).toEqual([]);
+    await current.screenshot({
+      path: "/proof/" + screen + "-" + name + ".png",
+      fullPage: false,
+      animations: "disabled",
+      mask: [current.locator('input[type="password"]')],
+    });
+  };
+  async function access(where: string) {
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const issues = scan.violations.map((v) => ({
+      id: v.id,
+      targets: v.nodes.map((n) => n.target),
+    }));
+    writeFileSync(
+      "/proof/" + screen + "-" + where + ".json",
+      JSON.stringify(issues),
+    );
+    expect(issues).toEqual([]);
+  }
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const heading = (name: string) =>
+    page.getByRole("heading", { name, exact: true });
+  const start = await page.goto("/");
+  expect(start?.status()).toBe(200);
+  expect(start?.headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  expect(
+    (await page.context().cookies()).filter((c) => c.name === "_blog_session"),
+  ).toHaveLength(0);
+  await expect(link("新規記事作成")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(link("本文へ移動")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(
+    page.getByRole("heading", { level: 1, name: /記事一覧/ }),
+  ).toBeVisible();
+  await capture(page, "01-home");
+  await access("index");
+  await link("ログイン").click();
+  const password = page.getByLabel("開発用の鍵");
+  await expect(password).toBeVisible();
+  await capture(page, "02-login");
+  await password.fill(key);
+  await button("ログイン").click();
+  await expect(link("新規記事作成")).toBeVisible();
+  await page.locator("summary").click();
+  await link("管理者ツール画面").click();
+  await expect(heading("管理画面")).toBeVisible();
+  await capture(page, "03-admin");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "プロフィールを編集" })
+    .click();
+  await page.getByLabel("公開名").fill(author);
+  await page.getByLabel("自己紹介").fill("散歩と読書の記録。");
+  await button("プロフィールを保存").click();
+  await expect(heading(author)).toBeVisible();
+  await capture(page, "04-author");
+  await link("新規記事作成").click();
+  await page.getByLabel("タイトル").fill(title);
+  const body =
+    "## 手帖を開く\n\n小さな机に本を積んで、**今日の一行**を選びました。\n\n- 散歩の記録\n- 読みかけの本";
+  await page.getByRole("textbox", { name: "本文", exact: true }).fill(body);
+  await page.getByLabel("タグ", { exact: true }).fill("読書, 散歩");
+  await page.getByLabel("画像", { exact: true }).setInputFiles({
+    name: "cover.png",
+    mimeType: "image/png",
+    buffer: await page
+      .evaluate(async () => {
+        const c = document.createElement("canvas");
+        c.width = 640;
+        c.height = 360;
+        const g = c.getContext("2d")!;
+        g.fillStyle = "#e4e2d4";
+        g.fillRect(0, 0, 640, 360);
+        g.fillStyle = "#de8e4b";
+        g.beginPath();
+        g.arc(430, 120, 65, 0, Math.PI * 2);
+        g.fill();
+        for (let i = 0; i < 3; i++) {
+          g.fillStyle = ["#8caaad", "#507786", "#2e485e"][i];
+          g.beginPath();
+          g.moveTo(0, 370);
+          for (let x = 0; x < 650; x += 5)
+            g.lineTo(x, 194 + i * 58 + Math.sin(x / 91 + i * 3) * 41);
+          g.lineTo(645, 370);
+          g.fill();
+        }
+        return c.toDataURL().split(",")[1];
+      })
+      .then((data) => Buffer.from(data, "base64")),
+  });
+  await page.getByRole("tab", { name: "プレビュー" }).click();
+  await expect(heading("手帖を開く")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "プレビュー" })).toBeFocused();
+  await capture(page, "05-preview");
+  await access("editor");
+  await page.route(
+    "**/api/articles",
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: "入力内容を確認してください。" },
+      }),
+    { times: 1 },
+  );
+  await button("上記の内容で投稿する").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "入力内容",
+  );
+  await page.getByRole("tab", { name: "記述" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "本文", exact: true }),
+  ).toHaveValue(body);
+  await expect(page.getByLabel("タイトル")).toHaveValue(title);
+  await capture(page, "06-retry");
+  await button("上記の内容で投稿する").click();
+  await expect(heading(title)).toBeVisible();
+  const url = page.url();
+  await expect(page.getByAltText("記事の表紙")).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .getByAltText("記事の表紙")
+        .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+    )
+    .toBe(640);
+  await capture(page, "07-published");
+  await page.getByLabel("コメントを書く").fill("読み終えたら追記します。");
+  await button("コメントする").click();
+  await expect(
+    page.getByText("読み終えたら追記します。", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("#comments").getByRole("link", { name: author }),
+  ).toBeVisible();
+  await capture(page, "08-comment");
+  await page.getByRole("button", { name: /^いいね/ }).click();
+  await expect(
+    page.getByRole("button", { name: /いいねを取り消す/ }),
+  ).toBeVisible();
+  await link("記事の編集").click();
+  await page.getByLabel("タイトル").fill(title + "・追記");
+  await button("編集を登録する").click();
+  await expect(heading(title + "・追記")).toBeVisible();
+  await capture(page, "09-edited");
+  await link("ホーム").click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: title + "・追記", exact: true })
+    .click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByText("読み終えたら追記します。")).toBeVisible();
+  await modal.getByLabel("コメントを書く").fill(title + "の追記");
+  await modal.getByRole("button", { name: "コメントする" }).click();
+  await expect(modal.getByText(title + "の追記")).toBeVisible();
+  await capture(page, "09a-modal-comment");
+  await page.keyboard.press("Escape");
+  await link("タグ一覧").click();
+  await expect(heading("カテゴリタグ一覧")).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "読書", exact: true })
+    .click();
+  await expect(modal.getByRole("heading", { name: "読書" })).toBeVisible();
+  await capture(page, "09b-tag");
+  await modal.getByRole("link", { name: "タグの詳細へ" }).first().click();
+  await link("説明の編集").click();
+  await page
+    .getByRole("textbox", { name: "説明（Markdown）" })
+    .fill("**読みたい本**の記録");
+  await button("説明を保存").click();
+  await expect(page.getByText("読みたい本", { exact: true })).toBeVisible();
+  await link("アカウント一覧").click();
+  await expect(heading("アカウント一覧")).toBeVisible();
+  await capture(page, "09c-people");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: author + "のプロフィール" })
+    .click();
+  await page.getByRole("link", { name: /投稿コメント/ }).click();
+  await expect(page.getByText(title + "の追記", { exact: true })).toBeVisible();
+  await capture(page, "09d-posts");
+  await page.locator("summary").click();
+  await button("ログアウト").click();
+  await expect(link("ログイン")).toBeVisible();
+  await expect(link("新規記事作成")).toHaveCount(0);
+  const card = page
+    .getByRole("main")
+    .getByRole("link", { name: title + "・追記", exact: true });
+  await expect(card).toBeVisible();
+  await capture(page, "10-list");
+  await page.getByLabel("記事を検索").fill("見つからない入力例");
+  await button("検索").click();
+  await expect(heading("該当する記事がありません")).toBeVisible();
+  await capture(page, "11-empty");
+  await link("検索を解除").click();
+  const profileLink = page
+    .getByRole("main")
+    .getByRole("link", { name: author + "のプロフィール" })
+    .first();
+  await profileLink.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("散歩と読書の記録。")).toBeVisible();
+  await capture(page, "11a-account");
+  await page.keyboard.press("Escape");
+  await expect(profileLink).toBeFocused();
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText("読み終えたら追記します。")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "コメントする" }),
+  ).toHaveCount(0);
+  await capture(page, "11b-dialog");
+  await dialog.getByRole("link", { name: "記事詳細へ" }).first().click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByLabel("コメントを書く")).toHaveCount(0);
+  await expect(link("記事の編集")).toHaveCount(0);
+  await capture(page, "12-visitor");
+  await access("reader");
+  const direct = await page.request.get(url);
+  expect(direct.status()).toBe(200);
+  expect(await direct.text()).toContain(title + "・追記");
+  const anon = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: info.project.use.viewport,
+  });
+  const reader = await anon.newPage();
+  await reader.goto(url);
+  await expect(
+    reader.getByRole("heading", { name: title + "・追記" }),
+  ).toBeVisible();
+  await expect(
+    reader.locator("#comments").getByRole("link", { name: author }),
+  ).toHaveCount(2);
+  await expect(
+    reader.getByRole("button", { name: "コメントする" }),
+  ).toHaveCount(0);
+  await capture(reader, "13-direct");
+  await anon.close();
+  await page.goto(url + "/edit");
+  await expect(heading("運営者ログイン")).toBeVisible();
+  expect(errors).toEqual([]);
+});

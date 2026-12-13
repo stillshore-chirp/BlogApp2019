@@ -37,3 +37,10 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 - `bin/blog up` は作業ディレクトリ専用の開発環境を構築する。稼働状況は `bin/blog status`、データを保持した停止は `bin/blog stop`。DBの鍵は `.local/database.key` に保持する。作業ディレクトリと鍵を対応付けて保管する。
 
 [APIの契約](../api-reference.md)と[認証](../authentication.md)も参照。
+
+## Web と操作試験
+
+- `bin/blog verify-web` は固定した依存からコンテナを作り、Next.jsの本番ビルド、TypeScript、Oxlint、Prettier、Vitestとnpmの依存監査を実行する。
+- `bin/blog verify-browser` は一時DBと一時鍵、Rails、Next.jsの本番ビルド、Chromiumを使用する。開発用の設定や記事は引き継がない。PCとモバイルで同じ公開・閲覧手順を試験し、6種類の幅で一覧を検査する。
+- 結果はローカルの `.local/proof/blog-check-*/` に出力する。画面と操作の対応は[画面確認](ui-verification.md)、操作は[利用案内](../../UserManual.md)を参照する。CIでは失敗したときだけ合成入力の画面を14日間保存する。
+- フロントエンドの変更には frontend と browser、Railsの変更には backend と browser を選択する。共通の実行定義は両側を検査する。

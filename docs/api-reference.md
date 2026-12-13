@@ -8,14 +8,15 @@
 |---|---|
 | `/articles` | 記事一覧。タグID `tag`、著者ID `user`、いいねした利用者ID `liked_by`、更新情報 `updates=1`、検索 `q`、コメント順 `order=comments` を組み合わせられる |
 | `/articles/:id` | 記事概要、変換済み本文 `html`、いいね数、投稿者付きのコメント一覧。運営者には `body`、`lock_version`、`liked` も返す |
-| `/tags` と `/tags/:id` | 件数順のタグ一覧。詳細は名前と説明HTML、運営者には編集用の説明も返す |
-| `/users` | 公開プロフィール一覧。`followers_of`、`following_of` による絞り込み |
+| `/tags` と `/tags/:id` | 説明の冒頭を含む名前順のタグ一覧。詳細は名前と説明HTML、運営者には編集用の説明も返す |
+| `/sidebar` | 更新記事、投稿日順、コメント数順、人気タグを各10件まで返す。記事本文と個人設定は含めない |
+| `/users` | 公開プロフィール、投稿数、フォロー・フォロワー数の一覧。`followers_of`、`following_of` による絞り込み |
 | `/users/:id` | プロフィール、記事・コメント・いいね・フォロー・フォロワーの件数とコメントのページ。運営者にはフォロー状態も返す |
 | `/images/:id` | 変換済みの静止画。WebP形式 |
 
-- 一覧は `{items, page, total}`。ページは1始まりで1ページ12件。記事は新着順、ユーザーのコメントは新着順、記事内のコメントは時系列順。
-- 公開プロフィールは `id, username, profile, image_id`。記事概要には `id, title, excerpt, author, tags, update_note, image_id, created_at, updated_at` がある。一覧には `like_count, comment_count` も含む。
-- コメントは `id, article_id, author, content, created_at`。時刻はISO 8601形式。画像のない場合は `image_id` が null。
+- 一覧は `{items, page, total}`。ページは1始まりで1ページ8件。記事は新着順、ユーザーのコメントは新着順、記事内のコメントは時系列順。
+- 公開プロフィールは `id, username, profile, image_id, badge`（公開する役割の表示だけに限定）。記事概要には `id, title, excerpt, author, tags, update_note, image_id, created_at, updated_at` がある。一覧には `like_count, comment_count, excerpt_html` も含む。
+- コメントは `id, article_id, author, content, created_at`。プロフィール上のコメントには、記事の題名、投稿日時、公開著者情報も付ける。時刻はISO 8601形式。画像のない場合は `image_id` が null。
 - 閲覧者に応じて表示項目が変わる。共有キャッシュへの保存は禁止。
 
 ## 運営者の操作

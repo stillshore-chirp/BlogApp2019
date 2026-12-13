@@ -10,6 +10,6 @@ class User < ApplicationRecord
   validates :profile, length: { maximum: 150 }
 
   def public_profile
-    { id:, username:, profile:, image_id: }
+    { id:, username:, profile:, image_id:, badge: operator? ? "管理者" : nil }
   end
 end

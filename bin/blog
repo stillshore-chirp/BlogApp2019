@@ -42,8 +42,9 @@ class Stack:
         if isolated:
             self.project = "blog-check-" + secrets.token_hex(10)
             self.env.update(BLOG_DB_PASSWORD=secrets.token_hex(32))
-            for key in IDENTITY:
+            for key in (*IDENTITY, "BLOG_PORT", "BLOG_ORIGIN", "BLOG_PUBLIC_CONTACT"):
                 self.env.pop(key, None)
+            self.env["BLOG_PORT"] = "0"
         else:
             self.env["BLOG_DB_PASSWORD"] = private_key(DATABASE_KEY)
             if LOGIN_KEY.exists():
@@ -64,6 +65,28 @@ class Stack:
 
     def db(self):
         self.compose("up", "-d", "--wait", "db")
+
+    def verify_web(self):
+        self.compose("build", "checks", "frontend")
+        self.compose("run", "--rm", "-T", "--no-deps", "checks")
+
+    def browser(self):
+        self.env["BLOG_LOCAL_LOGIN"] = secrets.token_hex(32)
+        self.compose("build", "backend", "frontend", "browser")
+        self.db()
+        self.rails("bin/rails", "db:prepare")
+        self.compose("up", "-d", "--wait", "backend", "frontend")
+        proof = LOCAL / "proof" / self.project
+        proof.mkdir(mode=0o700, parents=True)
+        metadata = {"owner": self.project, "readiness": "compose --wait", "revision": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True).strip(), "services": {}}
+        for service, port in (("frontend", 3000), ("backend", 3001)):
+            status = self.compose("exec", "-T", service, "cat", "/proc/1/stat", stdout=subprocess.PIPE).stdout
+            parts = status.split(b") ", 1)[1].split()
+            metadata["services"][service] = {"pid": 1, "process_group": int(parts[2]), "port": port}
+        (proof / "runtime.json").write_text(json.dumps(metadata))
+        print("Browser proof directory:", proof.relative_to(ROOT), flush=True)
+        self.compose("run", "--rm", "-T", "--no-deps", "-v", str(proof) + ":/proof", "browser")
 
     def verify_backend(self):
         self.compose("build", "backend")
@@ -149,30 +172,40 @@ def main(action):
     if action == "enable-local":
         private_key(LOGIN_KEY)
         print("Restart with bin/blog up. Keep .local/login.key private.")
-    elif action in ("verify-backend", "audit"):
+    elif action in ("verify-backend", "audit", "verify-web", "verify-browser"):
         stack = Stack(isolated=True)
         try:
             if action == "verify-backend":
                 stack.verify_backend()
+            elif action == "verify-web":
+                stack.verify_web()
+            elif action == "verify-browser":
+                stack.browser()
             else:
                 stack.audit()
         finally:
-            stack.compose("down", "--volumes", "--remove-orphans", "--rmi", "local")
+            stack.compose("--profile", "verification", "down", "--volumes", "--remove-orphans", "--rmi", "local")
+            evidence = LOCAL / "proof" / stack.project / "runtime.json"
+            if evidence.exists():
+                report = json.loads(evidence.read_text())
+                report["cleanup"] = "compose down succeeded"
+                evidence.write_text(json.dumps(report))
     elif action in ("check-import", "apply-import"):
         Stack().import_snapshot(action)
     elif action in ("up", "stop", "status"):
         stack = Stack()
         if action == "up":
-            stack.compose("build", "backend")
+            stack.compose("build", "backend", "frontend")
             stack.db()
             stack.rails("bin/rails", "db:prepare")
-            stack.compose("up", "-d", "--wait", "backend")
+            stack.compose("up", "-d", "--wait", "backend", "frontend")
+            print("Blog ready at http://localhost:3000")
         elif action == "stop":
             stack.compose("stop")
         else:
             stack.compose("ps", "--format", "{{.Service}} {{.State}} {{.Health}}")
     else:
-        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import")
+        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import | verify-web | verify-browser")
 
 
 if __name__ == "__main__":

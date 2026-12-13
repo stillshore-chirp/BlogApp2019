@@ -18,6 +18,35 @@ services:
       context: apps/backend
       target: verification
     profiles: [verification]
+  frontend:
+    build: apps/frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BLOG_ORIGIN: ${BLOG_ORIGIN:-http://localhost:3000}
+      BLOG_PUBLIC_CONTACT: ${BLOG_PUBLIC_CONTACT:-}
+    ports:
+      - "127.0.0.1:${BLOG_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/articles').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  checks:
+    profiles: [verification]
+    build:
+      context: apps/frontend
+      target: checks
+  browser:
+    profiles: [verification]
+    build:
+      context: apps/frontend
+      target: browser
+    network_mode: service:frontend
+    environment:
+      BLOG_E2E_KEY: ${BLOG_LOCAL_LOGIN:-}
+    shm_size: 1gb
   backend:
     build: apps/backend
     depends_on:

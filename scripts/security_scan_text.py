@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 EXCLUDED_DIRS = {
-    ".git",
+    ".git", ".local",
     "node_modules",
     ".venv",
     "dist",
@@ -51,7 +51,7 @@ TEXT_SUFFIXES = {
 }
 
 EXPLICIT_FILES = {
-    "Gemfile", "Gemfile.lock", "Rakefile", "config.ru",
+    "blog", "Gemfile", "Gemfile.lock", "Rakefile", "config.ru",
     "Dockerfile",
     "Dockerfile.backend",
     "Dockerfile.frontend",

@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   get "/up", to: "rails/health#show"
   scope :api, defaults: { format: :json }, format: false, constraints: { id: /[1-9]\d{0,17}/, article_id: /[1-9]\d{0,17}/, user_id: /[1-9]\d{0,17}/ } do
+    get "sidebar", to: "sidebar#show"
     resource :session, only: %i[show create destroy]
     resource :profile, only: :update
     post "preview", to: "previews#create"

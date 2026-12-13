@@ -67,3 +67,4 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 coverage/
+apps/frontend/next-env.d.ts
