@@ -16,6 +16,7 @@
 
 - 一覧は `{items, page, total}`。ページは1始まりで1ページ8件。記事は新着順、ユーザーのコメントは新着順、記事内のコメントは時系列順。
 - 公開プロフィールは `id, username, profile, image_id, badge`（公開する役割の表示だけに限定）。記事概要には `id, title, excerpt, author, tags, update_note, image_id, created_at, updated_at` がある。一覧には `like_count, comment_count, excerpt_html` も含む。
+- 記事の `excerpt` は公開用HTMLのテキストから作る180文字以内の要約。記事ページの説明文にも使用する。カードの `excerpt_html` とタグ一覧の説明は、全文を変換した後に書式を保ちつつそれぞれ600文字、500文字以内に収める。編集用の原文は保持する。
 - コメントは `id, article_id, author, content, created_at`。プロフィール上のコメントには、記事の題名、投稿日時、公開著者情報も付ける。時刻はISO 8601形式。画像のない場合は `image_id` が null。
 - 閲覧者に応じて表示項目が変わる。共有キャッシュへの保存は禁止。
 

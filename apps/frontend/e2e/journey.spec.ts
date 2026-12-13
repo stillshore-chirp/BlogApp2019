@@ -267,6 +267,10 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   });
   const reader = await anon.newPage();
   await reader.goto(url);
+  await expect(reader.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /手帖を開く 小さな机に本を積んで、今日の一行を選びました。/,
+  );
   await expect(
     reader.getByRole("heading", { name: title + "・追記" }),
   ).toBeVisible();

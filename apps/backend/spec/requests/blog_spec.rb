@@ -33,6 +33,32 @@ RSpec.describe "Blog", type: :request do
     expect(Session.count).to eq(0)
   end
 
+  it "derives public summaries from the rendered article and preserves the editing source" do
+    original = "## 記録\n\n**春**の[道](https://example.invalid/road) & 花\n\n[参考]: https://example.invalid/book"
+    entry.update!(body: original)
+    get "/api/articles"
+    card = json.fetch("items").first
+    expect(card["excerpt"]).to eq("記録 春の道 & 花")
+    expect(card["excerpt_html"]).to include("<strong>春</strong>", "/road")
+    expect(card["excerpt_html"]).not_to include("/book")
+    get "/api/articles/#{entry.id}"
+    expect(json["excerpt"]).to eq(card["excerpt"])
+    expect(json["html"]).to eq(card["excerpt_html"])
+    expect(json).not_to have_key("body")
+    sign_in
+    get "/api/articles/#{entry.id}"
+    expect(json.fetch("body")).to eq(original)
+  end
+
+  it "clips formatted cards after parsing the entire document" do
+    entry.update!(body: "**#{"花" * 605}**\n\n次の段落")
+    get "/api/articles"
+    card = json.fetch("items").first
+    expect(card["excerpt"].length).to eq(180)
+    expect(card["excerpt_html"]).to include("<strong>#{"花" * 597}...</strong>")
+    expect(card["excerpt_html"]).not_to include("次の段落")
+  end
+
   it "paginates eight cards and shows independent sidebar rankings with public fields only" do
     entry.update!(update_note: true, body: "**公開**")
     9.times { |i| author.articles.create!(title: "投稿#{i}", body: "本文") }

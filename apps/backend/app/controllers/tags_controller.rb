@@ -4,7 +4,7 @@ class TagsController < ApplicationController
   def index
     tags = Tag.left_joins(:taggings).group("tags.id").select("tags.*, COUNT(taggings.id) AS article_count")
     items = page_of(tags.order(name: :asc)).map do |tag|
-      { id: tag.id, name: tag.name, article_count: tag.article_count, html: BlogMarkdown.render(tag.description.truncate(500)) }
+      { id: tag.id, name: tag.name, article_count: tag.article_count, html: BlogMarkdown.new(tag.description).preview(500) }
     end
     render json: { items:, page:, total: Tag.count }
   end
