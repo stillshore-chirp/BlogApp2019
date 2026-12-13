@@ -699,6 +699,18 @@
           "nonce": {
             "type": "string",
             "minLength": 1
+          },
+          "recovery_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 44,
+                "maxLength": 44
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -706,7 +718,8 @@
           "csrf",
           "client_id",
           "local",
-          "nonce"
+          "nonce",
+          "recovery_key"
         ]
       },
       "sidebar": {
