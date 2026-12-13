@@ -1,0 +1,371 @@
+"use client";
+import Link from "next/link";
+import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+
+import { write, FormFailure } from "@/lib/client";
+import { changed, preview, type Detail, type Profile } from "@/lib/contracts";
+import { Photo, Prose, Avatar, Name } from "./reading";
+import { useTask, Failure, Remove } from "./actions";
+
+function readForm(form: HTMLFormElement, name: "article" | "profile") {
+  const data = new FormData(form);
+  const image = data.get(name + "[image]");
+  if (image instanceof File) {
+    if (!image.size) data.delete(name + "[image]");
+    else if (image.size > 15 * 1024 * 1024)
+      throw new FormFailure("画像は15 MB以内にしてください。", 422);
+    else if (data.has(name + "[remove_image]"))
+      throw new FormFailure("画像の変更と削除は同時にできません。", 422);
+  }
+  return data;
+}
+function Upload({ name, exists }: { name: string; exists: boolean }) {
+  return (
+    <>
+      <label>
+        画像
+        <input
+          type="file"
+          name={name + "[image]"}
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          aria-describedby="upload-help"
+        />
+      </label>
+      <p className="help" id="upload-help">
+        JPEG・PNG・WebP・GIF、15 MBまで。静止画として保存します。
+      </p>
+      {exists && (
+        <label className="check">
+          <input type="checkbox" name={name + "[remove_image]"} value="1" />
+          現在の画像を削除する
+        </label>
+      )}
+    </>
+  );
+}
+export function Editor({ article }: { article?: Detail }) {
+  const [body, setBody] = useState(article?.body ?? "");
+  const [html, setHtml] = useState<string | null>(null);
+  const { run, error, pending } = useTask();
+  const target = article ? "articles/" + article.id : "articles";
+  const compose = useRef<HTMLButtonElement>(null),
+    previewTab = useRef<HTMLButtonElement>(null);
+  function select(writeMode: boolean) {
+    if (writeMode) {
+      setHtml(null);
+      compose.current?.focus();
+    } else
+      void run(async () => {
+        setHtml((await write("preview", "POST", preview, { body })).html);
+        requestAnimationFrame(() => previewTab.current?.focus());
+      });
+  }
+  return (
+    <>
+      <form
+        className="editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          void run(async () => {
+            if (!body.trim()) {
+              setHtml(null);
+              throw new FormFailure("本文を記載してください。", 422);
+            }
+            const data = readForm(form, "article");
+            data.set(
+              "article[update_note]",
+              data.has("article[update_note]") ? "1" : "0",
+            );
+            if (article)
+              data.set("article[lock_version]", String(article.lock_version));
+            const entry = await write(
+              target,
+              article ? "PATCH" : "POST",
+              changed,
+              data,
+            );
+            window.location.assign("/articles/" + entry.id);
+          });
+        }}
+      >
+        <fieldset disabled={pending}>
+          <label className="input-group">
+            <span>タイトル</span>
+            <input
+              name="article[title]"
+              placeholder="タイトルを記載"
+              required
+              maxLength={100}
+              defaultValue={article?.title}
+            />
+          </label>
+          <div className="editor-box">
+            <div
+              className="pills"
+              role="tablist"
+              tabIndex={-1}
+              aria-label="本文の表示"
+              onKeyDown={(e) => {
+                if (
+                  ["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)
+                ) {
+                  e.preventDefault();
+                  select(
+                    e.key === "Home" || (e.key !== "End" && html !== null),
+                  );
+                }
+              }}
+            >
+              <button
+                type="button"
+                role="tab"
+                id="write-tab"
+                aria-controls="write-panel"
+                aria-selected={html === null}
+                tabIndex={html === null ? 0 : -1}
+                ref={compose}
+                onClick={() => select(true)}
+              >
+                記述
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="view-tab"
+                aria-controls="preview"
+                aria-selected={html !== null}
+                tabIndex={html === null ? -1 : 0}
+                ref={previewTab}
+                onClick={() => select(false)}
+              >
+                プレビュー
+              </button>
+            </div>
+            <div
+              id="write-panel"
+              role="tabpanel"
+              aria-labelledby="write-tab"
+              hidden={html !== null}
+            >
+              <label htmlFor="article-body" className="visually-hidden">
+                本文
+              </label>
+              <textarea
+                name="article[body]"
+                id="article-body"
+                rows={14}
+                maxLength={20000}
+                placeholder="本文を記載"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                aria-describedby="markdown-help"
+              />
+              <p className="help" id="markdown-help">
+                Markdown対応　{body.length.toLocaleString("ja-JP")} / 20,000
+              </p>
+            </div>
+            <div
+              id="preview"
+              role="tabpanel"
+              aria-labelledby="view-tab"
+              hidden={html === null}
+              tabIndex={0}
+            >
+              {html ? <Prose html={html} /> : <p>本文を入力してください。</p>}
+            </div>
+          </div>
+          <div className="upload">
+            {article?.image_id && <Photo id={article.image_id} small />}
+            <Upload name="article" exists={!!article?.image_id} />
+          </div>
+          <label className="input-group">
+            <span>タグ</span>
+            <input
+              name="article[tag_list]"
+              placeholder="タグを追加（カンマ区切りで20件まで）"
+              defaultValue={article?.tags.map((t) => t.name).join(", ")}
+            />
+          </label>
+          <label className="check update-note">
+            <input
+              type="checkbox"
+              name="article[update_note]"
+              value="1"
+              defaultChecked={article?.update_note}
+            />
+            アップデートのお知らせ
+          </label>
+          <Failure error={error} />
+          <button type="submit" className="publish">
+            {pending
+              ? "処理中…"
+              : article
+                ? "編集を登録する"
+                : "上記の内容で投稿する"}
+          </button>
+        </fieldset>
+      </form>
+      {article && (
+        <Remove
+          path={target}
+          label="記事を削除"
+          prompt="記事と画像、コメント・いいねを削除します。元に戻せません。削除しますか？"
+          version={article.lock_version}
+          back="/admin"
+        />
+      )}
+    </>
+  );
+}
+export function CommentForm({
+  id,
+  user,
+  onChange,
+}: {
+  id: number;
+  user: Profile;
+  onChange?: () => void;
+}) {
+  const { pending, error, run } = useTask();
+  const router = useRouter();
+  const [saved, setSaved] = useState(false);
+  return (
+    <form
+      className="comment-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const content = new FormData(form).get("comment");
+        void run(async () => {
+          await write("articles/" + id + "/comments", "POST", changed, {
+            comment: { content },
+          });
+          form.reset();
+          setSaved(true);
+          onChange?.();
+          router.refresh();
+        });
+      }}
+    >
+      <Avatar user={user} />
+      <div>
+        <Name user={user} />
+        <label>
+          <span className="visually-hidden">コメントを書く</span>
+          <textarea
+            name="comment"
+            placeholder="コメントを書く..."
+            onChange={() => setSaved(false)}
+            maxLength={500}
+            required
+            rows={3}
+            disabled={pending}
+          />
+        </label>
+        <p className="help">公開コメント、500文字まで。</p>
+        <Failure error={error} />
+        {saved && <output>コメントを投稿しました。</output>}
+        <button disabled={pending} type="submit">
+          {pending ? "投稿中…" : "コメントする"}
+        </button>
+      </div>
+    </form>
+  );
+}
+export function ProfileForm({ user }: { user: Profile }) {
+  const { pending, error, run } = useTask();
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        void run(async () => {
+          await write("profile", "PATCH", changed, readForm(form, "profile"));
+          window.location.assign("/users/" + user.id);
+        });
+      }}
+    >
+      <fieldset disabled={pending}>
+        <Avatar user={user} size={64} />
+        <label>
+          公開名
+          <input
+            name="profile[username]"
+            defaultValue={user.username}
+            maxLength={100}
+            required
+          />
+        </label>
+        <p className="help">過去の記事とコメントにも反映されます。</p>
+        <label>
+          自己紹介
+          <textarea
+            name="profile[profile]"
+            defaultValue={user.profile}
+            rows={4}
+            maxLength={150}
+          />
+        </label>
+        <Upload name="profile" exists={!!user.image_id} />
+        <Failure error={error} />
+        <div className="actions">
+          <button className="primary" type="submit">
+            {pending ? "保存中…" : "プロフィールを保存"}
+          </button>
+          <Link href="/admin">キャンセル</Link>
+        </div>
+      </fieldset>
+    </form>
+  );
+}
+export function TagForm({
+  id,
+  description,
+}: {
+  id: number;
+  description: string;
+}) {
+  const { pending, error, run } = useTask();
+  return (
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = new FormData(event.currentTarget).get("description");
+          void run(async () => {
+            await write("tags/" + id, "PATCH", changed, {
+              tag: { description: value },
+            });
+            window.location.assign("/tags/" + id);
+          });
+        }}
+      >
+        <label>
+          説明（Markdown）
+          <textarea
+            name="description"
+            rows={10}
+            defaultValue={description}
+            disabled={pending}
+            maxLength={20000}
+          />
+        </label>
+        <Failure error={error} />
+        <div className="actions">
+          <button className="primary" disabled={pending} type="submit">
+            説明を保存
+          </button>
+          <Link href={"/tags/" + id}>キャンセル</Link>
+        </div>
+      </form>
+      <Remove
+        path={"tags/" + id}
+        label="タグを削除"
+        prompt="すべての記事からこのタグを外して削除します。記事は残ります。削除しますか？"
+        back="/tags"
+      />
+    </>
+  );
+}
