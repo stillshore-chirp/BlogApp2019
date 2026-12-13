@@ -74,6 +74,11 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(
     page.getByRole("heading", { level: 1, name: /記事一覧/ }),
   ).toBeVisible();
+  const searchTop = await button("検索").boundingBox();
+  const masthead = await page.getByRole("banner").boundingBox();
+  expect(searchTop!.y).toBeGreaterThanOrEqual(
+    masthead!.y + masthead!.height - 1,
+  );
   await capture(page, "01-home");
   await access("index");
   await link("ログイン").click();

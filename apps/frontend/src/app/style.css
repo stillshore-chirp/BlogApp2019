@@ -160,6 +160,7 @@ h2 {
   font-weight: 500;
 }
 main {
+  scroll-margin-top: 8rem;
   outline: 0;
   min-width: 0;
   padding-bottom: 2rem;
@@ -304,6 +305,9 @@ search {
 }
 .search:focus-within {
   outline: 3px solid #ffd442;
+}
+.filter a {
+  text-decoration: underline;
 }
 .filter {
   margin: 0 5% 1rem;
