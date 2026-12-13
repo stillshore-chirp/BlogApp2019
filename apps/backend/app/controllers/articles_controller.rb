@@ -12,15 +12,10 @@ class ArticlesController < ApplicationController
     list = list.joins(:taggings).where(taggings: { tag_id: params[:tag] }) if params[:tag].present?
     list = list.where(user_id: params[:user]) if params[:user].present?
     list = list.where(update_note: true) if params[:updates] == "1"
-    list = list.joins(:likes).where(likes: { user_id: params[:liked_by] }) if params[:liked_by].present?
-    if params[:q].present?
-      query = "%#{Article.sanitize_sql_like(params[:q].to_s[0, 100])}%"
-      list = list.where("articles.title ILIKE ? OR articles.body ILIKE ?", query, query)
-    end
+    list = list.where(id: Like.where(user_id: params[:liked_by]).select(:article_id)) if params[:liked_by].present?
+    list = search(list) if params[:q].present?
     total = list.count
-    if params[:order] == "comments"
-      list = list.left_joins(:comments).group("articles.id").order(Arel.sql("COUNT(comments.id) DESC"))
-    end
+    list = sort_articles(list)
     records = page_of(list.latest).preload(:user, :tags).to_a
     ids = records.map(&:id)
     comments = Comment.where(article_id: ids).group(:article_id).count
@@ -56,6 +51,33 @@ class ArticlesController < ApplicationController
   end
 
   private
+
+  def search(list)
+    query = "%#{Article.sanitize_sql_like(params[:q].to_s[0, 100])}%"
+    titles = list.where("articles.title ILIKE ?", query)
+    bodies = list.where("articles.body ILIKE ?", query)
+    names = Tagging.joins(:tag).where("tags.name ILIKE ?", query).select(:article_id)
+    tags = list.where(id: names)
+    case params[:search_in]
+    when "title" then titles
+    when "body" then bodies
+    when "tag" then tags
+    else titles.or(bodies).or(tags)
+    end
+  end
+
+  def sort_articles(list)
+    case params[:order]
+    when "updated" then list.order(updated_at: :desc)
+    when "commented"
+      list.left_joins(:comments).group("articles.id").order(Arel.sql("MAX(comments.created_at) DESC NULLS LAST"))
+    when "comments"
+      list.left_joins(:comments).group("articles.id").order(Arel.sql("COUNT(comments.id) DESC"))
+    when "likes"
+      list.left_joins(:likes).group("articles.id").order(Arel.sql("COUNT(likes.id) DESC"))
+    else list
+    end
+  end
 
   def persist(article)
     fields = params.expect(article: %i[title body publication update_note image remove_image tag_list lock_version])

@@ -273,6 +273,16 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
     .getByRole("link", { name: title + "・追記", exact: true });
   await expect(card).toBeVisible();
   await capture(page, "10-list");
+  await page.getByText("検索条件・並び順").click();
+  await page.getByLabel("記事を検索").fill("読書");
+  await page.getByLabel("検索対象").selectOption("tag");
+  await page.getByLabel("並び順").selectOption("commented");
+  await button("条件を適用").click();
+  await expect(heading("検索結果")).toBeVisible();
+  await expect(card).toBeVisible();
+  await expect(page.getByLabel("並び順")).toHaveValue("commented");
+  await capture(page, "10a-filter");
+  await access("search");
   await page.getByLabel("記事を検索").fill("見つからない入力例");
   await button("検索").click();
   await expect(heading("該当する記事がありません")).toBeVisible();

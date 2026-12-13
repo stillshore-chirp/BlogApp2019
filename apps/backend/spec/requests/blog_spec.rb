@@ -389,4 +389,26 @@ RSpec.describe "Blog", type: :request do
     get photo
     expect(response).to have_http_status(:not_found)
   end
+
+  it "searches distinct articles by field, escapes wildcards and sorts by activity" do
+    entry.tags << Tag.create!(name: "春%_") << Tag.create!(name: "春の記録")
+    older = author.articles.create!(title: "春", body: "花", created_at: 3.days.ago, updated_at: 1.day.ago)
+    other = author.articles.create!(title: "夏", body: "春", created_at: 4.days.ago, updated_at: 1.day.from_now)
+    older.likes.create!(user: author)
+    2.times { entry.comments.create!(user: author, content: "追記", created_at: 1.day.ago) }
+    other.comments.create!(user: author, content: "新しい追記")
+    { "title" => older, "body" => other, "tag" => entry }.each do |field, item|
+      get "/api/articles", params: { q: "春", search_in: field }
+      expect(json["items"].pluck("id")).to eq([ item.id ])
+    end
+    get "/api/articles", params: { q: "%_" }
+    expect(json["items"].pluck("id")).to eq([ entry.id ])
+    { "newest" => entry, "updated" => other, "commented" => other, "comments" => entry, "likes" => older }.each do |order, item|
+      get "/api/articles", params: { q: "春", order: }
+      expect(json["total"]).to eq(3)
+      expect(json["items"].first["id"]).to eq(item.id)
+    end
+    get "/api/articles", params: { q: "春", order: "likes", liked_by: author.id }
+    expect(json["items"].pluck("id")).to eq([ older.id ])
+  end
 end
