@@ -230,6 +230,36 @@ RSpec.describe "Blog", type: :request do
     expect(entry.reload.title).to eq("旅の記録")
   end
 
+  it "scopes browser recovery to the authenticated operator across sessions" do
+    challenge
+    expect(json.fetch("recovery_key")).to be_nil
+    sign_in
+    key = json.fetch("recovery_key")
+    expect(Base64.strict_decode64(key).bytesize).to eq(32)
+    expect(json.fetch("user")).not_to have_key("recovery_seed")
+    delete "/api/session", headers: csrf
+    challenge
+    expect(json.fetch("recovery_key")).to be_nil
+    sign_in
+    expect(json.fetch("recovery_key")).to eq(key)
+    Session.update_all(expires_at: 1.minute.ago)
+    challenge
+    expect(json.fetch("recovery_key")).to be_nil
+  end
+
+  it "rejects duplicate creations after a lost response without overwriting the draft" do
+    sign_in
+    data = { publication: "draft", body: "途中", creation_id: SecureRandom.uuid }
+    post "/api/articles", params: { article: data }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    expect(json).not_to have_key("creation_id")
+    post "/api/articles", params: { article: data.merge(body: "再送") }, headers: csrf, as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(Article.pluck(:body)).to eq([ "途中" ])
+    post "/api/articles", params: { article: data.merge(creation_id: "invalid") }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+  end
+
   it "stops honoring expired sessions and removed permissions" do
     sign_in
     ENV["BLOG_OWNER_SUB"] = "new-subject"

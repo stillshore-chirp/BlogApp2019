@@ -12,6 +12,8 @@ test("client-side components do not read server settings or contact Rails direct
     ...files.map((name) => join("src/ui", name)),
     "src/lib/client.ts",
     "src/lib/contracts.ts",
+    "src/lib/draft-copy.ts",
+    "src/lib/draft-writer.ts",
   ];
   for (const path of inputs) {
     const source = readFileSync(path, "utf8");

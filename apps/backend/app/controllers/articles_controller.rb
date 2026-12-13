@@ -36,7 +36,15 @@ class ArticlesController < ApplicationController
   end
 
   def create
-    persist(current_owner.articles.build)
+    article = current_owner.articles.build
+    if params[:article].is_a?(ActionController::Parameters) && params[:article].key?(:creation_id)
+      token = params[:article][:creation_id]
+      raise ActionController::BadRequest unless token.is_a?(String) &&
+        /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/.match?(token)
+
+      article.creation_id = token
+    end
+    persist(article)
   end
 
   def update

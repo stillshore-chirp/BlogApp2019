@@ -1,5 +1,6 @@
+import { DraftShelf } from "@/ui/draft-recovery";
 import Link from "next/link";
-import { owner, read } from "@/lib/server";
+import { owner, read, recoveryKey } from "@/lib/server";
 import {
   articles,
   type Query,
@@ -54,6 +55,7 @@ export default async function Admin({
           記事を移す
         </Link>
       </nav>
+      <DraftShelf secret={await recoveryKey()} />
       <nav className="tabs library" aria-label="記事の公開状態">
         {Object.entries(sections).map(([key, name]) => (
           <Link

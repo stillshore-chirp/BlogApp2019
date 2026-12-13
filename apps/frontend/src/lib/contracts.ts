@@ -17,6 +17,7 @@ export const sessionInfo = z.object({
   client_id: z.string().nullable(),
   local: z.boolean(),
   nonce: z.string().min(1),
+  recovery_key: z.string().length(44).nullable(),
 });
 export type SessionInfo = z.infer<typeof sessionInfo>;
 const tag = z.object({ id, name: z.string() });

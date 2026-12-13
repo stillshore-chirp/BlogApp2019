@@ -6,6 +6,7 @@
 
 | GET | 結果 |
 |---|---|
+| `/session` | ブラウザ内の原稿の暗号化専用に、運営者のセッションでのみ `recovery_key` を返す。未認証は null。鍵はブラウザの永続ストレージ・ログ・書き出し対象に含めない |
 | `/articles` | 記事一覧。タグID `tag`、著者ID `user`、いいねした利用者ID `liked_by`、更新情報 `updates=1`、検索 `q`（100文字まで）、`search_in=all/title/body/tag`（既定はタイトル・本文・タグのいずれか）、`order=newest/updated/commented/comments/likes`（投稿日・更新日・最終コメント日時・コメント数・いいね数の降順） を組み合わせられる |
 | `/articles/:id` | 記事概要、変換済み本文 `html`、いいね数、投稿者付きのコメント一覧（古い順に8件、同時刻はID順）。`page` または `comment` で対象を指定。`comment_count` は総数、`comment_page` は実際のページ。削除済みの対象なら先頭、末尾超過時は最終ページ。運営者には `body`、`lock_version`、`liked`、`publication`、`pending_tags` も返す |
 | `/tags` と `/tags/:id` | 説明の冒頭を含む名前順のタグ一覧。詳細は名前と説明HTML、運営者には編集用の説明も返す |
@@ -30,7 +31,7 @@ Web の受付上限は認証16 KiB、画像添付に対応する記事・プロ�
 | POST `/article_exports` | JSON の `article_ids` に運営者本人の記事IDを重複なく1〜8件指定。書き出し用JSONを返す |
 | POST `/article_imports/preview` | multipart の `archive` に記事ファイルを指定。公開せずに確認用の `items` と10分有効な `confirmation` を返す |
 | POST `/article_imports` | 同じ `archive` と `confirmation` を multipart で送信。各記事の移行先 `id` と追加の有無 `created` を順番に返す |
-| POST `/articles`、PATCH `/articles/:id` | `article` 内に `title`（100文字）、`body`（2万文字）、`tag_list`（カンマ区切り5件まで。既存の超過分は維持・削減可）、`update_note`、`image`、`remove_image`。更新時は `lock_version` 必須。記事詳細を返す |
+| POST `/articles`、PATCH `/articles/:id` | `article` 内に `title`（100文字）、`body`（2万文字）、`tag_list`（カンマ区切り5件まで。既存の超過分は維持・削減可）、`update_note`、`image`、`remove_image`。新規作成時は再送用に任意の `creation_id`（小文字UUID）を指定でき、重複は409。更新時は `lock_version` 必須。記事詳細を返す |
 | DELETE `/articles/:id` | トップレベルに `lock_version`。記事と関連コメント、いいね、タグの関連付け、表紙を削除 |
 | POST `/articles/:article_id/comments` | `comment.content`（500文字）。著者はログイン中の運営者。投稿結果を返す |
 | DELETE `/articles/:article_id/comments/:id` | 該当記事のコメントを削除 |

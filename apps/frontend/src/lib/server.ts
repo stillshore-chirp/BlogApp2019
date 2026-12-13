@@ -35,10 +35,16 @@ export async function read<T>(
     throw new Error("表示データの形式を確認できませんでした。");
   return parsed.data;
 }
-export const viewer = cache(async () => {
+const current = cache(async () => {
   if (!(await cookies()).has("_blog_session")) return null;
-  return (await read("session", sessionInfo)).user;
+  return read("session", sessionInfo);
 });
+export const viewer = cache(async () => (await current())?.user ?? null);
+export async function recoveryKey() {
+  const info = await current();
+  if (!info?.user || !info.recovery_key) redirect("/login");
+  return info.recovery_key;
+}
 export async function owner() {
   const user = await viewer();
   if (!user) redirect("/login");
