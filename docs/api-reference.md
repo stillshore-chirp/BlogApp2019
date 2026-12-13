@@ -36,6 +36,7 @@ Web の受付上限は認証16 KiB、画像添付に対応する記事・プロ�
 | DELETE `/articles/:article_id/comments/:id` | 該当記事のコメントを削除 |
 | PATCH `/profile` | `profile` 内に `username`（100文字）、`profile`（150文字）、`image`、`remove_image`。更新したプロフィールを返す |
 | PATCH、DELETE `/tags/:id` | 更新は `tag.description`（2万文字）でタグ詳細を返す。削除時は記事を保持 |
+| POST、DELETE `/articles/:article_id/bookmark` | 運営者自身のお気に入りを追加・解除。成功時は204。運営者にのみ詳細で `bookmarked` と一覧で `collection=bookmarks` を提供。対象は公開中の記事のみ |
 | POST、DELETE `/articles/:article_id/like`、`/users/:user_id/follow` | いいねとフォローの追加・取り消し。繰り返し可能 |
 
 画像はJPEG、PNG、GIF、WebPの15 MiBまで。2,400万画素かつ各辺12,000px以下。長辺1,600px以下、メタデータを除いた2 MiB以下の静止画として保存する。本文内の任意のHTML、リモート画像は表示しない。

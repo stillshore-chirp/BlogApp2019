@@ -478,6 +478,13 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await button("この記事を公開する").click();
   await expect(heading(draftTitle)).toBeVisible();
   await expect(page.getByLabel("コメントを書く")).toBeVisible();
+  await button("お気に入りに追加").click();
+  await expect(button("お気に入りから外す")).toBeVisible();
+  await page.goto("/admin");
+  await link("お気に入り").click();
+  await main.getByRole("link", { name: draftTitle, exact: true }).click();
+  await button("お気に入りから外す").click();
+  await expect(button("お気に入りに追加")).toBeVisible();
   const active = await (await page.request.get("/api/session")).json();
   for (let i = 1; i <= 8; i++) {
     const comment = await page.request.post(

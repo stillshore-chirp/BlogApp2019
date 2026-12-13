@@ -428,4 +428,33 @@ RSpec.describe "Blog", type: :request do
     expect(json["comment_page"]).to eq(1)
     expect(json["comments"].size).to eq(8)
   end
+
+  it "keeps saved articles separate from public likes, author profiles and visitors" do
+    url = "/api/articles/#{entry.id}/bookmark"
+    challenge
+    post url, headers: csrf
+    expect(response).to have_http_status(:unauthorized)
+    expect(Bookmark.count).to eq(0)
+    sign_in
+    2.times { post url, headers: csrf }
+    expect([ Bookmark.count, Like.count ]).to eq([ 1, 0 ])
+    get "/api/articles/#{entry.id}"
+    expect(json["bookmarked"]).to be(true)
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(json["items"].pluck("id")).to eq([ entry.id ])
+    entry.update!(publication: "private")
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(json["total"]).to eq(0)
+    entry.update!(publication: "published")
+    2.times { delete url, headers: csrf }
+    expect(Bookmark.count).to eq(0)
+    post url, headers: csrf
+    delete "/api/session", headers: csrf
+    get "/api/articles/#{entry.id}"
+    expect(json).not_to have_key("bookmarked")
+    get "/api/articles", params: { collection: "bookmarks" }
+    expect(response).to have_http_status(:unauthorized)
+    entry.destroy!
+    expect(Bookmark.count).to eq(0)
+  end
 end

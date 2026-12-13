@@ -34,7 +34,7 @@ export function validRoute(path: string) {
     )
   )
     return true;
-  return /^(sidebar|session|profile|preview|images\/[1-9]\d{0,17}|users(?:\/[1-9]\d{0,17}(?:\/follow)?)?|tags(?:\/[1-9]\d{0,17})?|articles(?:\/[1-9]\d{0,17}(?:\/(?:like|comments(?:\/[1-9]\d{0,17})?))?)?)$/.test(
+  return /^(sidebar|session|profile|preview|images\/[1-9]\d{0,17}|users(?:\/[1-9]\d{0,17}(?:\/follow)?)?|tags(?:\/[1-9]\d{0,17})?|articles(?:\/[1-9]\d{0,17}(?:\/(?:like|bookmark|comments(?:\/[1-9]\d{0,17})?))?)?)$/.test(
     path,
   );
 }

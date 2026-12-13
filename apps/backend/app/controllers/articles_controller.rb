@@ -4,6 +4,9 @@ class ArticlesController < ApplicationController
   def index
     list = case params[:collection]
     when nil, "published" then Article.published
+    when "bookmarks"
+      return require_owner! unless current_owner
+      Article.published.where(id: current_owner.bookmarks.select(:article_id))
     when "draft", "private"
       return require_owner! unless current_owner
       Article.where(publication: params[:collection])
@@ -147,6 +150,7 @@ class ArticlesController < ApplicationController
     if current_owner
       data.merge!(publication: article.publication, pending_tags: article.pending_tags,
         body: article.body, lock_version: article.lock_version,
+        bookmarked: article.bookmarks.exists?(user: current_owner),
         liked: article.likes.exists?(user: current_owner))
     end
     data

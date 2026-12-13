@@ -13,8 +13,15 @@ export default async function Admin({
   const input = await searchParams;
   const choice = one(input.collection);
   const collection =
-    choice === "draft" || choice === "private" ? choice : "published";
-  const sections = { published: "公開中", draft: "下書き", private: "非公開" };
+    choice === "draft" || choice === "private" || choice === "bookmarks"
+      ? choice
+      : "published";
+  const sections = {
+    published: "公開中",
+    draft: "下書き",
+    private: "非公開",
+    bookmarks: "お気に入り",
+  };
   const query = "collection=" + collection;
   const data = await read(
     "articles",
@@ -53,6 +60,11 @@ export default async function Admin({
         ))}
       </nav>
       <h2>{sections[collection]}の記事</h2>
+      {collection === "bookmarks" && (
+        <p className="help">
+          「いいね」とは別に、自分だけが見られる一覧です。公開中の記事を表示します。
+        </p>
+      )}
       {data.items.length ? (
         <ul className="rows">
           {data.items.map((a) => (

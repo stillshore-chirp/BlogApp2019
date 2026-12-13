@@ -410,6 +410,13 @@ export function Article({
           </footer>
         ) : (
           <footer className="story-social">
+            {user && (
+              <Reaction
+                bookmark
+                path={path + "/bookmark"}
+                active={a.bookmarked ?? false}
+              />
+            )}
             {user ? (
               <Reaction
                 path={path + "/like"}

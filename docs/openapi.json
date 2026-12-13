@@ -557,6 +557,44 @@
         }
       }
     },
+    "/api/articles/{article_id}/bookmark": {
+      "post": {
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        }
+      }
+    },
     "/api/articles/{article_id}/comments/{id}": {
       "delete": {
         "parameters": [
@@ -1216,6 +1254,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "bookmarked": {
+            "type": "boolean"
           },
           "liked": {
             "type": "boolean"

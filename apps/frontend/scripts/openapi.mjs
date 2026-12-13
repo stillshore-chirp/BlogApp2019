@@ -54,7 +54,11 @@ for (const [path, name] of Object.entries({
 })) {
   for (const method of ["patch", "put"]) add(path, method, name);
 }
-for (const path of ["users/{user_id}/follow", "articles/{article_id}/like"]) {
+for (const path of [
+  "users/{user_id}/follow",
+  "articles/{article_id}/like",
+  "articles/{article_id}/bookmark",
+]) {
   add(path, "post", null, 204);
   add(path, "delete", null, 204);
 }

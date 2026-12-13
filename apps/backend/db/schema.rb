@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_122500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_123500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -32,6 +32,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_122500) do
     t.index ["transfer_key"], name: "index_articles_on_transfer_key", unique: true
     t.index ["user_id"], name: "index_articles_on_user_id"
     t.check_constraint "publication::text = ANY (ARRAY['published'::character varying::text, 'private'::character varying::text, 'draft'::character varying::text])", name: "valid_publication"
+  end
+
+  create_table "bookmarks", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "article_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["article_id"], name: "index_bookmarks_on_article_id"
+    t.index ["user_id", "article_id"], name: "index_bookmarks_on_user_id_and_article_id", unique: true
+    t.index ["user_id"], name: "index_bookmarks_on_user_id"
   end
 
   create_table "comments", force: :cascade do |t|
@@ -129,6 +139,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_122500) do
 
   add_foreign_key "articles", "images"
   add_foreign_key "articles", "users"
+  add_foreign_key "bookmarks", "articles"
+  add_foreign_key "bookmarks", "users"
   add_foreign_key "comments", "articles"
   add_foreign_key "comments", "users"
   add_foreign_key "likes", "articles"

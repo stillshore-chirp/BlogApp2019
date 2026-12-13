@@ -4,6 +4,7 @@ class Article < ApplicationRecord
   has_many :taggings, dependent: :delete_all
   has_many :tags, through: :taggings
   has_many :comments, dependent: :delete_all
+  has_many :bookmarks, dependent: :delete_all
   has_many :likes, dependent: :delete_all
   validates :publication, inclusion: { in: %w[published private draft] }
   validates :title, :body, presence: true, unless: :draft?

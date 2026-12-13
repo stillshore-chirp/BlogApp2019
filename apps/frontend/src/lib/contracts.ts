@@ -77,6 +77,7 @@ export const detail = base.extend({
   comments: z.array(comment),
   body: z.string().optional(),
   lock_version: count.optional(),
+  bookmarked: z.boolean().optional(),
   liked: z.boolean().optional(),
   publication: z.enum(["published", "private", "draft"]).optional(),
   pending_tags: z.array(z.string()).optional(),

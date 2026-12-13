@@ -2,7 +2,7 @@
 import { useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Trash2, Heart, UserPlus, UserCheck } from "lucide-react";
+import { Trash2, Bookmark, Heart, UserPlus, UserCheck } from "lucide-react";
 import { FormFailure, write } from "@/lib/client";
 import { empty } from "@/lib/contracts";
 
@@ -105,22 +105,30 @@ export function Reaction({
   active,
   path,
   follow = false,
+  bookmark = false,
   onChange,
   count,
 }: {
   active: boolean;
   path: string;
   follow?: boolean;
+  bookmark?: boolean;
   onChange?: () => void;
   count?: number;
 }) {
   const { pending, run, error } = useTask();
   const router = useRouter();
-  const Icon = follow ? (active ? UserCheck : UserPlus) : Heart;
+  const Icon = bookmark
+    ? Bookmark
+    : follow
+      ? active
+        ? UserCheck
+        : UserPlus
+      : Heart;
   return (
     <div>
       <button
-        className={follow ? "primary" : "like"}
+        className={bookmark ? "dark" : follow ? "primary" : "like"}
         aria-pressed={active}
         disabled={pending}
         onClick={() =>
@@ -132,13 +140,17 @@ export function Reaction({
         }
       >
         <Icon size={18} aria-hidden="true" />
-        {follow
+        {bookmark
           ? active
-            ? "フォロー解除"
-            : "フォローする"
-          : active
-            ? "いいねを取り消す"
-            : "いいねする"}{" "}
+            ? "お気に入りから外す"
+            : "お気に入りに追加"
+          : follow
+            ? active
+              ? "フォロー解除"
+              : "フォローする"
+            : active
+              ? "いいねを取り消す"
+              : "いいねする"}{" "}
         {count}
       </button>
       <Failure error={error} />

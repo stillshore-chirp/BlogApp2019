@@ -766,6 +766,8 @@ dialog::backdrop {
   min-height: 55vh;
 }
 .story-social {
+  flex-wrap: wrap;
+  gap: 0.5rem;
   background: olive;
   display: flex;
   justify-content: center;

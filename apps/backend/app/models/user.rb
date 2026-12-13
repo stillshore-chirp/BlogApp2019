@@ -3,6 +3,7 @@ class User < ApplicationRecord
   has_many :articles, dependent: :restrict_with_exception
   has_many :comments, dependent: :restrict_with_exception
   has_many :sessions, dependent: :delete_all
+  has_many :bookmarks, dependent: :delete_all
   has_many :likes, dependent: :delete_all
   has_many :following_links, class_name: "Relationship", foreign_key: :follower_id, dependent: :delete_all
   has_many :follower_links, class_name: "Relationship", foreign_key: :following_id, dependent: :delete_all

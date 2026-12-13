@@ -15,6 +15,7 @@ Rails.application.routes.draw do
     resources :tags, only: %i[index show update destroy]
     resources :articles, except: %i[new edit] do
       resources :comments, only: %i[create destroy]
+      resource :bookmark, only: %i[create destroy]
       resource :like, only: %i[create destroy]
     end
   end
