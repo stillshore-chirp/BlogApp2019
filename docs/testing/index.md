@@ -71,7 +71,9 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 | scorecard | OpenSSF Scorecard。結果の外部公開は無効。SARIFは30日間保持 |
 | backend-performance | 隔離した本番モードの起動・権限と一覧APIの応答時間 |
 | playwright | PC・モバイルの操作、キーボード、表示幅、アクセシビリティ |
-| dependencies | Gemのアドバイザリー、npm監査とWebの検証 |
+| dependencies | Python の配布物と勧告、Gem のアドバイザリー、npm 監査と Web の検証 |
 | all | 上記すべて |
 
 [Dependabot](../../.github/dependabot.yml)は実行環境ごとの依存更新を毎週提案する。更新の自動マージは行わない。判定不能や外部サービスのエラーは対象の実行結果を確認し、検査済みとして扱わない。定期実行にはGitHub Actions、CodeQLにはリポジトリ側のコードスキャンが利用できることが必要。
+
+Python の検証環境は SHA-256 を指定した wheel のみを使用する。`python3 scripts/check_python_dependencies.py` は固定した版ごとに [PyPI のリリース情報](https://docs.pypi.org/api/json/) と照合する。配布停止、固定ハッシュの不一致、有効な勧告、取得失敗があれば失敗する。更新時は信頼する配布元と版を確認し、対象 wheel のハッシュも同時に更新する。
