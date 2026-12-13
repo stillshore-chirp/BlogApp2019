@@ -437,6 +437,14 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
     .getByLabel("本文", { exact: true })
     .fill("週末の散策を記録します。");
   await page.getByLabel("タグ", { exact: true }).fill("週末の手帖");
+  await expect(page.getByText("残り100文字", { exact: true })).toBeVisible();
+  const tagBox = page.getByLabel("タグ", { exact: true });
+  await tagBox.fill("春,夏,秋,冬,散歩,読書");
+  await button("下書きに保存").click();
+  await expect(tagBox).toBeFocused();
+  await expect(main.getByRole("alert")).toContainText("5件まで");
+  await capture(page, "17a-correction");
+  await tagBox.fill("週末の手帖");
   await button("下書きに保存").click();
   await expect(heading("下書きの記事")).toBeVisible();
   await capture(page, "18-drafts");

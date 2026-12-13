@@ -8,6 +8,25 @@ import { changed, preview, type Detail, type Profile } from "@/lib/contracts";
 import { Photo, Prose, Avatar, Name } from "./reading";
 import { useTask, Failure, Remove } from "./actions";
 
+function Remaining({
+  value,
+  limit,
+  id,
+}: {
+  value: string;
+  limit: number;
+  id?: string;
+}) {
+  const left = limit - value.length;
+  return (
+    <span className="remaining" id={id}>
+      {left < 0
+        ? "上限を" + (-left).toLocaleString("ja-JP") + "文字超えています"
+        : "残り" + left.toLocaleString("ja-JP") + "文字"}
+    </span>
+  );
+}
+
 function readForm(form: HTMLFormElement, name: "article" | "profile") {
   const data = new FormData(form);
   const image = data.get(name + "[image]");
@@ -53,9 +72,14 @@ export function Editor({ article }: { article?: Detail }) {
     article?.publication === "draft" || article?.publication === "private"
       ? (article.pending_tags ?? [])
       : (article?.tags.map((t) => t.name) ?? []);
+  const [title, setTitle] = useState(article?.title ?? "");
+  const [invalid, setInvalid] = useState<"title" | "body" | "tag_list" | null>(
+    null,
+  );
+  const formRef = useRef<HTMLFormElement>(null);
   const [body, setBody] = useState(article?.body ?? "");
   const [html, setHtml] = useState<string | null>(null);
-  const { run, error, pending } = useTask();
+  const { run, error, pending, clearError } = useTask();
   const target = article ? "articles/" + article.id : "articles";
   const compose = useRef<HTMLButtonElement>(null),
     previewTab = useRef<HTMLButtonElement>(null);
@@ -74,6 +98,13 @@ export function Editor({ article }: { article?: Detail }) {
     }
   }, [pending, html, error]);
 
+  useLayoutEffect(() => {
+    if (!pending && invalid && error) {
+      formRef.current
+        ?.querySelector<HTMLElement>('[name="article[' + invalid + ']"]')
+        ?.focus();
+    }
+  }, [pending, invalid, error]);
   function select(writeMode: boolean) {
     if (writeMode) {
       setHtml(null);
@@ -91,17 +122,48 @@ export function Editor({ article }: { article?: Detail }) {
     <>
       <form
         className="editor"
+        ref={formRef}
+        onInput={() => {
+          if (invalid) {
+            setInvalid(null);
+            clearError();
+          }
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           const form = event.currentTarget;
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           const draft = canDraft && submitter?.getAttribute("value") !== "save";
           void run(async () => {
+            const reject = (
+              field: "body" | "title" | "tag_list",
+              message: string,
+            ) => {
+              setInvalid(field);
+              throw new FormFailure(message, 422);
+            };
+            if (!draft && !title.trim())
+              reject("title", "タイトルを記載してください。");
             if (!draft && !body.trim()) {
               setHtml(null);
-              throw new FormFailure("本文を記載してください。", 422);
+              reject("body", "本文を記載してください。");
             }
             const data = readForm(form, "article");
+            const names = [
+              ...new Set(
+                String(data.get("article[tag_list]") ?? "")
+                  .split(/[,、]/)
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              ),
+            ];
+            if (names.length > 5 && names.some((name) => !tags.includes(name)))
+              reject(
+                "tag_list",
+                "タグは5件までです。不要なタグを外してください。",
+              );
+            if (names.some((name) => Array.from(name).length > 100))
+              reject("tag_list", "タグは1件100文字までです。");
             data.set("article[publication]", draft ? "draft" : visibility);
             data.set(
               "article[update_note]",
@@ -129,9 +191,16 @@ export function Editor({ article }: { article?: Detail }) {
               placeholder="タイトルを記載"
               required
               maxLength={100}
-              defaultValue={article?.title}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              aria-invalid={invalid === "title"}
+              aria-describedby="title-length"
             />
           </label>
+          <div className="length-bar">
+            <Remaining value={title} limit={100} id="title-length" />
+          </div>
+          {invalid === "title" && <Failure error={error} />}
           <div className="editor-box">
             <div
               className="pills"
@@ -191,11 +260,14 @@ export function Editor({ article }: { article?: Detail }) {
                 placeholder="本文を記載"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                aria-invalid={invalid === "body"}
                 aria-describedby="markdown-help"
               />
               <p className="help" id="markdown-help">
-                Markdown対応　{body.length.toLocaleString("ja-JP")} / 20,000
+                Markdown対応　
+                <Remaining value={body} limit={20000} />
               </p>
+              {invalid === "body" && <Failure error={error} />}
             </div>
             <div
               id="preview"
@@ -216,9 +288,11 @@ export function Editor({ article }: { article?: Detail }) {
             <input
               name="article[tag_list]"
               placeholder="タグを追加（カンマ区切りで5件まで）"
+              aria-invalid={invalid === "tag_list"}
               defaultValue={tags.join(", ")}
             />
           </label>
+          {invalid === "tag_list" && <Failure error={error} />}
           <label className="check update-note">
             <input
               type="checkbox"
@@ -252,7 +326,7 @@ export function Editor({ article }: { article?: Detail }) {
                 ? "運営者だけが閲覧できます。本番移行の対象には含まれません。"
                 : "投稿するとログインなしで読めます。下書きは公開されません。"}
             </p>
-            <Failure error={error} />
+            {!invalid && <Failure error={error} />}
             <button type="submit" value="save" className="publish">
               {pending
                 ? "処理中…"
@@ -293,6 +367,7 @@ export function CommentForm({
   const { pending, error, run } = useTask();
   const router = useRouter();
   const [saved, setSaved] = useState(false);
+  const [text, setText] = useState("");
   return (
     <form
       className="comment-form"
@@ -310,6 +385,7 @@ export function CommentForm({
             },
           );
           form.reset();
+          setText("");
           setSaved(true);
           if (multiple) {
             window.location.assign(
@@ -330,14 +406,20 @@ export function CommentForm({
           <textarea
             name="comment"
             placeholder="コメントを書く..."
-            onChange={() => setSaved(false)}
+            onChange={(event) => {
+              setSaved(false);
+              setText(event.target.value);
+            }}
             maxLength={500}
             required
             rows={3}
             disabled={pending}
           />
         </label>
-        <p className="help">公開コメント、500文字まで。</p>
+        <p className="help">
+          公開コメント　
+          <Remaining value={text} limit={500} />
+        </p>
         <Failure error={error} />
         {saved && <output>コメントを投稿しました。</output>}
         <button disabled={pending} type="submit">
@@ -348,6 +430,8 @@ export function CommentForm({
   );
 }
 export function ProfileForm({ user }: { user: Profile }) {
+  const [name, setName] = useState(user.username);
+  const [bio, setBio] = useState(user.profile);
   const { pending, error, run } = useTask();
   return (
     <form
@@ -367,20 +451,28 @@ export function ProfileForm({ user }: { user: Profile }) {
           <input
             name="profile[username]"
             defaultValue={user.username}
+            onChange={(event) => setName(event.target.value)}
             maxLength={100}
             required
           />
         </label>
-        <p className="help">過去の記事とコメントにも反映されます。</p>
+        <p className="help">
+          <Remaining value={name} limit={100} />
+          　過去の記事とコメントにも反映されます。
+        </p>
         <label>
           自己紹介
           <textarea
             name="profile[profile]"
             defaultValue={user.profile}
+            onChange={(event) => setBio(event.target.value)}
             rows={4}
             maxLength={150}
           />
         </label>
+        <p className="help">
+          <Remaining value={bio} limit={150} />
+        </p>
         <Upload name="profile" exists={!!user.image_id} />
         <Failure error={error} />
         <div className="actions">
@@ -400,6 +492,7 @@ export function TagForm({
   id: number;
   description: string;
 }) {
+  const [text, setText] = useState(description);
   const { pending, error, run } = useTask();
   return (
     <>
@@ -421,10 +514,14 @@ export function TagForm({
             name="description"
             rows={10}
             defaultValue={description}
+            onChange={(event) => setText(event.target.value)}
             disabled={pending}
             maxLength={20000}
           />
         </label>
+        <p className="help">
+          <Remaining value={text} limit={20000} />
+        </p>
         <Failure error={error} />
         <div className="actions">
           <button className="primary" disabled={pending} type="submit">

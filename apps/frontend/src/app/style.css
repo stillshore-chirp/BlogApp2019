@@ -1526,3 +1526,20 @@ fieldset {
 .comments .pager {
   margin-inline: 0;
 }
+
+.remaining {
+  font-variant-numeric: tabular-nums;
+}
+.length-bar {
+  color: #fff;
+  background: #18251e;
+  width: max-content;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.8rem;
+  margin: -0.45rem 0 0.4rem auto;
+  border-radius: 0.15rem;
+}
+.editor [aria-invalid="true"] {
+  border: 2px solid #b22235;
+  scroll-margin-top: 8rem;
+}
