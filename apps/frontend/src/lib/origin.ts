@@ -28,6 +28,12 @@ export function upstreamHeaders(cookie?: string) {
   return headers;
 }
 export function validRoute(path: string) {
+  if (
+    ["article_exports", "article_imports", "article_imports/preview"].includes(
+      path,
+    )
+  )
+    return true;
   return /^(sidebar|session|profile|preview|images\/[1-9]\d{0,17}|users(?:\/[1-9]\d{0,17}(?:\/follow)?)?|tags(?:\/[1-9]\d{0,17})?|articles(?:\/[1-9]\d{0,17}(?:\/(?:like|comments(?:\/[1-9]\d{0,17})?))?)?)$/.test(
     path,
   );

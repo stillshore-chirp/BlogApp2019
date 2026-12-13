@@ -44,6 +44,9 @@ add("session", "post", "sessionInfo");
 add("articles", "post", "detail", 201);
 add("articles/{article_id}/comments", "post", "comment", 201);
 add("preview", "post", "preview");
+add("article_exports", "post", "articleArchive");
+add("article_imports/preview", "post", "transferPlan");
+add("article_imports", "post", "transferResult");
 for (const [path, name] of Object.entries({
   profile: "profile",
   "articles/{id}": "detail",
