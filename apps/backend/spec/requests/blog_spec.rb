@@ -27,10 +27,28 @@ RSpec.describe "Blog", type: :request do
     get "/api/articles/#{entry.id}"
     expect(response).to have_http_status(:ok)
     expect(json.dig("comments", 0, "author", "username")).to eq("筆者")
-    expect(json["author"].keys).to match_array(%w[id username profile image_id])
+    expect(json["author"].keys).to match_array(%w[id username profile image_id badge])
     expect(json).not_to have_key("body")
     expect(response.headers["Set-Cookie"]).to be_blank
     expect(Session.count).to eq(0)
+  end
+
+  it "paginates eight cards and shows independent sidebar rankings with public fields only" do
+    entry.update!(update_note: true, body: "**公開**")
+    9.times { |i| author.articles.create!(title: "投稿#{i}", body: "本文") }
+    entry.comments.create!(user: author, content: "コメント")
+    get "/api/articles"
+    expect(json.fetch("items").size).to eq(8)
+    get "/api/articles", params: { page: 2 }
+    expect(json.fetch("items").size).to eq(2)
+    expect(json.fetch("items").last.fetch("excerpt_html")).to include("<strong>")
+    get "/api/sidebar"
+    expect(json.fetch("updates").pluck("id")).to eq([ entry.id ])
+    expect(json.fetch("newest").size).to eq(10)
+    expect(json.fetch("commented").first).to include("id" => entry.id, "count" => 1)
+    expect(json.fetch("newest").first.keys).to match_array(%w[id title created_at])
+    get "/api/users/#{author.id}"
+    expect(json.dig("comments", 0, "article", "title")).to eq(entry.title)
   end
 
   it "rejects every visitor mutation with a valid CSRF token and leaves state unchanged" do

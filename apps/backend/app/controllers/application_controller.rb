@@ -60,7 +60,7 @@ class ApplicationController < ActionController::Base
   end
 
   def page_of(records)
-    records.limit(12).offset((page - 1) * 12)
+    records.limit(8).offset((page - 1) * 8)
   end
 
   def replace_image(record, fields)

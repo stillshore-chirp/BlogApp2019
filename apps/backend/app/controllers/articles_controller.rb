@@ -19,7 +19,10 @@ class ArticlesController < ApplicationController
     ids = records.map(&:id)
     comments = Comment.where(article_id: ids).group(:article_id).count
     likes = Like.where(article_id: ids).group(:article_id).count
-    items = records.map { |a| summary(a).merge(comment_count: comments.fetch(a.id, 0), like_count: likes.fetch(a.id, 0)) }
+    items = records.map do |article|
+      summary(article).merge(comment_count: comments.fetch(article.id, 0), like_count: likes.fetch(article.id, 0),
+        excerpt_html: BlogMarkdown.render(article.body.truncate(600)))
+    end
     render json: { items:, page:, total: }
   end
 
