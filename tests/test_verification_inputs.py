@@ -36,7 +36,7 @@ def test_governance(name):
 
 
 def test_backend():
-    assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend", "browser"}
+    assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend", "browser", "production"}
     assert classify(["apps/backend/Gemfile.lock"]) >= {"backend", "backend_audit", "dependency_review"}
     assert classify(["compose.yaml", "bin/blog"]) >= {"backend", "backend_audit"}
     assert classify(["scripts/export_legacy.py"]) >= {"backend", "governance"}
@@ -44,10 +44,16 @@ def test_backend():
 
 
 def test_combined_app_gates():
-    assert classify(["apps/frontend/src/ui/editor.tsx"]) == REQUIRED | {"frontend", "browser"}
+    assert classify(["apps/frontend/src/ui/editor.tsx"]) == REQUIRED | {"frontend", "browser", "production"}
     assert classify(["apps/frontend/package-lock.json"]) >= {"frontend", "browser", "dependency_review"}
     for path in ["docs/api-reference.md", "docs/authentication.md", "compose.yaml", "bin/blog"]:
         assert classify([path]) >= {"backend", "frontend", "browser"}
+
+
+def test_isolated_production():
+    assert classify(["compose.production-check.yaml"]) == REQUIRED | {"production"}
+    assert classify(["scripts/check_production.mjs"]) == REQUIRED | {"production"}
+    assert "production" in classify(["bin/blog"])
 
 
 def test_scope():

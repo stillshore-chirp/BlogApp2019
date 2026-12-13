@@ -5,7 +5,8 @@ Rails.application.configure do
   config.force_ssl = true
   config.log_level = :warn
   config.active_record.dump_schema_after_migration = false
-  config.hosts = [ ENV.fetch("BLOG_HOST") ]
+  # Rails checks both the private service name and the forwarded public host.
+  config.hosts = [ ENV.fetch("BLOG_HOST"), "backend" ]
   raise "Invalid host" unless config.hosts.first.match?(/\A[a-z0-9.-]+\z/i)
   raise "Missing signing key" unless ENV.fetch("SECRET_KEY_BASE", "").bytesize >= 64
   raise "Development authentication forbidden" if ENV["BLOG_LOCAL_LOGIN"].present?
