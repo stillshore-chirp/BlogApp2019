@@ -420,5 +420,53 @@ test("記事を公開し、コメント・画像・検索・閲覧権限を照�
   await expect(
     page.getByRole("main").getByRole("link", { name: "読書", exact: true }),
   ).toBeVisible();
+  const draftTitle = title + "・保存用";
+  const main = page.getByRole("main");
+  await link("新規記事作成").click();
+  await page
+    .getByLabel("本文", { exact: true })
+    .fill("週末の散策を記録します。");
+  await page.getByLabel("タグ", { exact: true }).fill("週末の手帖");
+  await button("下書きに保存").click();
+  await expect(heading("下書きの記事")).toBeVisible();
+  await capture(page, "18-drafts");
+  await access("drafts");
+  await link("続きを書く").click();
+  await expect(page.getByLabel("本文", { exact: true })).toHaveValue(
+    "週末の散策を記録します。",
+  );
+  await expect(page.getByLabel("タグ", { exact: true })).toHaveValue(
+    "週末の手帖",
+  );
+  await page.getByLabel("タイトル").fill(draftTitle);
+  await page.getByLabel("公開範囲").selectOption("private");
+  await button("非公開で保存する").scrollIntoViewIfNeeded();
+  await capture(page, "19-save-private");
+  await button("非公開で保存する").click();
+  await expect(main.getByText("運営者のみ閲覧できます")).toBeVisible();
+  const privatePath = new URL(page.url()).pathname;
+  const visitor = await browser.newContext();
+  expect(
+    (
+      await visitor.request.get(new URL("/api" + privatePath, page.url()).href)
+    ).status(),
+  ).toBe(404);
+  const privateView = await visitor.newPage();
+  await privateView.goto(page.url());
+  await expect(privateView.getByText(draftTitle)).toHaveCount(0);
+  await visitor.close();
+  await page.goto("/admin/transfer");
+  await expect(
+    page.getByRole("checkbox", { name: new RegExp(draftTitle) }),
+  ).toHaveCount(0);
+  await page.goto("/admin");
+  await link("非公開").click();
+  await expect(main.getByText(draftTitle)).toBeVisible();
+  await main.getByRole("link", { name: "編集", exact: true }).click();
+  await expect(page.getByLabel("公開範囲")).toHaveValue("private");
+  await page.getByLabel("公開範囲").selectOption("published");
+  await button("この記事を公開する").click();
+  await expect(heading(draftTitle)).toBeVisible();
+  await expect(page.getByLabel("コメントを書く")).toBeVisible();
   expect(errors).toEqual([]);
 });

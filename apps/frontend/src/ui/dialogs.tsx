@@ -340,6 +340,7 @@ export function Article({
   onChange?: () => void;
 }) {
   const path = "articles/" + a.id;
+  const unpublished = a.publication === "draft" || a.publication === "private";
   const Heading = close ? "h2" : "h1";
   const actions = close ? (
     <>
@@ -360,17 +361,26 @@ export function Article({
             {actions}
           </div>
           <Heading>
+            {unpublished && (
+              <span className="badge admin">
+                {a.publication === "draft" ? "下書き" : "非公開"}
+              </span>
+            )}
             {a.update_note && <UpdateBadge />}
             {close ? (
               <Link href={"/" + path} onClick={close}>
                 {a.title}
               </Link>
             ) : (
-              a.title
+              a.title.trim() || "無題の下書き"
             )}
           </Heading>
           <div className="story-tools">
-            <TagLinks tags={a.tags} />
+            {unpublished ? (
+              <span>{a.pending_tags?.join("、")}</span>
+            ) : (
+              <TagLinks tags={a.tags} />
+            )}
             {user && !close && (
               <>
                 <Remove
@@ -393,6 +403,10 @@ export function Article({
         </div>
         {close ? (
           <footer className="dialog-buttons">{actions}</footer>
+        ) : unpublished ? (
+          <footer className="story-social">
+            <span>運営者のみ閲覧できます</span>
+          </footer>
         ) : (
           <footer className="story-social">
             {user ? (
@@ -407,29 +421,31 @@ export function Article({
           </footer>
         )}
       </article>
-      <section
-        id={close ? "modal-comments" : "comments"}
-        className="comments"
-        aria-label="コメント"
-      >
-        <h2 className="visually-hidden">コメント {a.comments.length} 件</h2>
-        {!a.comments.length && (
-          <p className="muted">まだコメントはありません。</p>
-        )}
-        {a.comments.map((item) => (
-          <Note item={item} key={item.id}>
-            {user && (
-              <Remove
-                path={path + "/comments/" + item.id}
-                prompt="コメントを削除します。元に戻せません。削除しますか？"
-                label="削除"
-                onChange={onChange}
-              />
-            )}
-          </Note>
-        ))}
-        {user && <CommentForm id={a.id} user={user} onChange={onChange} />}
-      </section>
+      {!unpublished && (
+        <section
+          id={close ? "modal-comments" : "comments"}
+          className="comments"
+          aria-label="コメント"
+        >
+          <h2 className="visually-hidden">コメント {a.comments.length} 件</h2>
+          {!a.comments.length && (
+            <p className="muted">まだコメントはありません。</p>
+          )}
+          {a.comments.map((item) => (
+            <Note item={item} key={item.id}>
+              {user && (
+                <Remove
+                  path={path + "/comments/" + item.id}
+                  prompt="コメントを削除します。元に戻せません。削除しますか？"
+                  label="削除"
+                  onChange={onChange}
+                />
+              )}
+            </Note>
+          ))}
+          {user && <CommentForm id={a.id} user={user} onChange={onChange} />}
+        </section>
+      )}
     </>
   );
 }

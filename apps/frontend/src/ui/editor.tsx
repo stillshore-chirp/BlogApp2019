@@ -45,6 +45,14 @@ function Upload({ name, exists }: { name: string; exists: boolean }) {
   );
 }
 export function Editor({ article }: { article?: Detail }) {
+  const canDraft = !article || article.publication === "draft";
+  const [visibility, setVisibility] = useState(
+    article?.publication === "private" ? "private" : "published",
+  );
+  const tags =
+    article?.publication === "draft" || article?.publication === "private"
+      ? (article.pending_tags ?? [])
+      : (article?.tags.map((t) => t.name) ?? []);
   const [body, setBody] = useState(article?.body ?? "");
   const [html, setHtml] = useState<string | null>(null);
   const { run, error, pending } = useTask();
@@ -86,12 +94,15 @@ export function Editor({ article }: { article?: Detail }) {
         onSubmit={(event) => {
           event.preventDefault();
           const form = event.currentTarget;
+          const submitter = (event.nativeEvent as SubmitEvent).submitter;
+          const draft = canDraft && submitter?.getAttribute("value") !== "save";
           void run(async () => {
-            if (!body.trim()) {
+            if (!draft && !body.trim()) {
               setHtml(null);
               throw new FormFailure("本文を記載してください。", 422);
             }
             const data = readForm(form, "article");
+            data.set("article[publication]", draft ? "draft" : visibility);
             data.set(
               "article[update_note]",
               data.has("article[update_note]") ? "1" : "0",
@@ -104,7 +115,9 @@ export function Editor({ article }: { article?: Detail }) {
               changed,
               data,
             );
-            window.location.assign("/articles/" + entry.id);
+            window.location.assign(
+              draft ? "/admin?collection=draft" : "/articles/" + entry.id,
+            );
           });
         }}
       >
@@ -202,8 +215,8 @@ export function Editor({ article }: { article?: Detail }) {
             <span>タグ</span>
             <input
               name="article[tag_list]"
-              placeholder="タグを追加（カンマ区切りで20件まで）"
-              defaultValue={article?.tags.map((t) => t.name).join(", ")}
+              placeholder="タグを追加（カンマ区切りで5件まで）"
+              defaultValue={tags.join(", ")}
             />
           </label>
           <label className="check update-note">
@@ -215,14 +228,43 @@ export function Editor({ article }: { article?: Detail }) {
             />
             アップデートのお知らせ
           </label>
-          <Failure error={error} />
-          <button type="submit" className="publish">
-            {pending
-              ? "処理中…"
-              : article
-                ? "編集を登録する"
-                : "上記の内容で投稿する"}
-          </button>
+          <section className="save-panel" aria-label="記事の保存">
+            {canDraft && (
+              <div className="draft-action">
+                <button type="submit" value="draft" formNoValidate>
+                  下書きに保存
+                </button>
+                <span>途中の原稿は管理画面の「下書き」から再開できます。</span>
+              </div>
+            )}
+            <label>
+              公開範囲
+              <select
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value)}
+              >
+                <option value="published">公開</option>
+                <option value="private">非公開</option>
+              </select>
+            </label>
+            <p className="help">
+              {visibility === "private"
+                ? "運営者だけが閲覧できます。本番移行の対象には含まれません。"
+                : "投稿するとログインなしで読めます。下書きは公開されません。"}
+            </p>
+            <Failure error={error} />
+            <button type="submit" value="save" className="publish">
+              {pending
+                ? "処理中…"
+                : visibility === "private"
+                  ? "非公開で保存する"
+                  : article && article.publication !== "published"
+                    ? "この記事を公開する"
+                    : article
+                      ? "編集を登録する"
+                      : "上記の内容で投稿する"}
+            </button>
+          </section>
         </fieldset>
       </form>
       {article && (

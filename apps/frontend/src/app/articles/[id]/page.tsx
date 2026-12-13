@@ -6,6 +6,8 @@ type Props = { params: Promise<{ id: string }> };
 const entry = cache((id: string) => read("articles/" + recordId(id), detail));
 export async function generateMetadata({ params }: Props) {
   const a = await entry((await params).id);
+  if (a.publication && a.publication !== "published")
+    return { title: "公開前の記事", robots: { index: false, follow: false } };
   return { title: a.title, description: a.excerpt };
 }
 export default async function ArticlePage({ params }: Props) {
