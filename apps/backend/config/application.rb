@@ -21,7 +21,7 @@ module Blog
       sub name body content title profile description image tag_list tags q]
     config.active_record.verbose_query_logs = false
     config.logger = ActiveSupport::TaggedLogging.logger($stdout)
-    config.log_level = Rails.env.test? ? :warn : :info
+    config.log_level = :warn
     config.log_tags = [ :request_id ]
     config.action_dispatch.default_headers.merge!(
       "Content-Security-Policy" => "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",

@@ -1,0 +1,28 @@
+# Isolated production-mode checks. Used only by bin/blog verify-production.
+services:
+  backend:
+    build:
+      args:
+        BUNDLE_WITHOUT: development:test
+    environment:
+      RAILS_ENV: production
+      BLOG_HOST: blog.example.invalid
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Missing temporary key}
+    healthcheck:
+      test:
+        - CMD
+        - ruby
+        - -rnet/http
+        - -e
+        - |-
+          response = Net::HTTP.start('localhost', 3001) { |http|
+            http.get('/up', 'Host' => ENV.fetch('BLOG_HOST'), 'X-Forwarded-Proto' => 'https')
+          }
+          exit response.is_a?(Net::HTTPSuccess) && response['Strict-Transport-Security'] ? 0 : 1
+  frontend:
+    environment:
+      BLOG_ORIGIN: https://blog.example.invalid
+    ports: !reset []
+networks:
+  default:
+    internal: true

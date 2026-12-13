@@ -1,72 +1,40 @@
-# BlogApp2019の概要
-制作時期：2019年5月～2019年9月  
-簡易な個人ブログサービスの作成を目的としています。  
-(202408記 URL廃止済み)
-![ポートフォリオ20190908](https://user-images.githubusercontent.com/43542677/81930523-a38a6800-9623-11ea-88ae-3276a18564da.gif)
+# BlogApp2019
 
-## 基本機能概要
-### ユーザー関連(Userモデル)
- - ログイン機能
- - 画像アップロード機能(AWS S3)
- - 管理者権限＆管理画面機能
- - ユーザー一覧表示
- - ユーザー詳細表示
- - ユーザー詳細ページでの投稿物等一覧表示   
- - ユーザーのフォロー機能(Relationshipモデル)
-	 - 誰が、誰を、何人に、何人から、関係性と集計を記録
+写真を背景にした記事カードから、本文、投稿者、タグ、コメントをたどれるブログです。訪問者はログインなしで読めます。記事やコメントを投稿できるのは、許可された運営者だけです。
 
-### 記事関連(Articleモデル)
- - 記事投稿＆編集機能
-	 - 記事はマークダウン記法に対応
-		 - 編集中にタブ切り替えにより表示プレビューの確認が可能
-	 - 記事には複数のタグを付与可能(Tagモデル)
-   - 画像アップロード機能(AWS S3)
- - 記事一覧表示  
-	 - モーダル形式で記事詳細、アカウント詳細をプレビュー可能
-	 - アカウントや記事のプレビュー内にて、記事へのコメント投稿やアカウントのフォローが可能
- - 記事詳細表示
-	 - いいね機能(Likeモデル)
-		 - いいねは記事ごとに集計、記事詳細のいいねボタンに集計を表示
-	 - コメント投稿機能(Commentモデル)
+## 手元で起動する
 
-### その他
- - ページネーション機能
- - RSpecによるテスト(初期整備中)
+Docker Compose v2.24.4以降とPython 3を用意し、このディレクトリで実行してください。初回はコンテナのビルドとデータベースの準備を行います。
 
+```sh
+bin/blog up
+bin/blog status
+```
 
----  
+[http://localhost:3000](http://localhost:3000) を開きます。最初は記事のない閲覧専用の状態です。停止するには `bin/blog stop` を実行します。記事と画像は作業ディレクトリごとのPostgreSQLボリュームに残ります。
 
+旧データを取り込む場合は、**最初にログインする前**に[移行手順](docs/data-migration.md)を確認してください。既存のDBやアップロードを自動で公開することはありません。
 
-# 使用技術
-| 技術 or ツール | 名称 |
-|:-------------|:-----|
-| 言語 | Ruby 2.5.3 |
-| サーバサイドフレームワーク | Ruby on Rails 5.2.3 |
-| 開発用DB | SQLite |
-| 本番用DB | PostgreSQL |
-| インフラ | Heroku |
-| フロントエンドフレームワーク | Bootstrap4 |
-| テスト | RSpec |
+## ローカルでの執筆
 
-# 付加機能
-| 技術 or ツール | 名称 |
-|:-------------|:-----|
-| ログイン機能 | [device](https://github.com/plataformatec/devise) |
-| AWS S3との接続 | [aws-sdk-s3](https://github.com/aws/aws-sdk-ruby) |
-| 権限管理機能 | [CanCan](https://github.com/ryanb/cancan) |
-| ユーザー管理画面 | [RailsAdmin](https://github.com/sferik/rails_admin) |
-| 記事タグ付け機能 | [ActsAsTaggableOn](https://github.com/mbleigh/acts-as-taggable-on) |
-| 画像リサイズ機能 | [MiniMagick](https://github.com/minimagick/minimagick) |
-| 画像アップロード機能 | [CarrierWave](https://github.com/carrierwaveuploader/carrierwave) |
-| ページネーション | [kaminari](https://github.com/kaminari/kaminari) |
-| 記事のマークダウン記法対応 | [Redcarpet](https://github.com/vmg/redcarpet) |
+本人だけが利用する端末で、開発用ログインを明示的に有効にできます。
 
-# 開発補助機能
-| 技術 or ツール | 名称 |
-|:-------------|:-----|
-| エラー詳細表示 | [Better Errors](https://github.com/BetterErrors/better_errors) |
-| デバッグツール | [pry-byebug](https://github.com/deivid-rodriguez/pry-byebug) |
-| ChromeでのRails情報表示 | [MetaRequest](https://github.com/dejan/rails_panel/tree/master/meta_request) |
-| 静的コード解析 | [RuboCop](https://github.com/rubocop-hq/rubocop) |
-| アプリ名変更 | [rename](https://github.com/morshedalam/rename) |
-| アクセス解析 | [google-analytics-rails](https://github.com/bgarret/google-analytics-rails) |
+```sh
+bin/blog enable-local
+bin/blog up
+```
+
+「ログイン」で `.local/login.key` の内容を入力します。鍵の扱い、無効化、Googleアカウントによる運営者の指定は[認証手順](docs/authentication.md)を参照してください。コードや公開記録へ鍵を含めないでください。開発用ログインは本番モードで拒否されます。
+
+## 構成
+
+| 場所 | 役割 |
+|---|---|
+| [apps/frontend](apps/frontend/) | Node.js 26、Next.js 16、React 19、TypeScript 7。公開ページのサーバー描画と編集画面 |
+| [apps/backend](apps/backend/) | Ruby 4、Rails 8.1、PostgreSQL 19。認証、権限、Markdown、画像、記事とコメント |
+| [bin/blog](bin/blog) | ローカル起動、テスト、移行と復元検証 |
+| [開発規則](docs/agent-harness.md) | Codex、Claude Code、Cursorの共通参照と静的検査 |
+
+[利用案内](UserManual.md) ・ [運用と復旧](OPERATIONS.md) ・ [検証の入口](docs/testing/index.md) ・ [API](docs/api-reference.md)
+
+開発の基準は `develop` です。保存版 `portfolio2019` は参照用として保持し、現行版の起動や配備には使用しません。クラウドへの自動配備はありません。

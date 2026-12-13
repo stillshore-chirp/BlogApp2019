@@ -38,6 +38,7 @@ class Stack:
         self.env = dict(os.environ, COMPOSE_DISABLE_ENV_FILE="1")
         for key in ("COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_PROJECT_NAME", "COMPOSE_ENV_FILES"):
             self.env.pop(key, None)
+        self.files = ["-f", "compose.yaml"]
         self.project = PROJECT
         if isolated:
             self.project = "blog-check-" + secrets.token_hex(10)
@@ -53,7 +54,7 @@ class Stack:
                 self.env["BLOG_LOCAL_LOGIN"] = private_key(LOGIN_KEY)
 
     def compose(self, *args, **kwargs):
-        return subprocess.run(["docker", "compose", "-f", "compose.yaml", "-p", self.project,
+        return subprocess.run(["docker", "compose", *self.files, "-p", self.project,
                                *args], env=self.env, check=True, **kwargs)
 
     def rails(self, *cmd, mode="development", **kwargs):
@@ -66,9 +67,45 @@ class Stack:
     def db(self):
         self.compose("up", "-d", "--wait", "db")
 
+    def verify_production(self):
+        self.env.update(
+            SECRET_KEY_BASE=secrets.token_hex(64),
+            BLOG_OWNER_EMAIL="operator" + "@" + "example.invalid",
+            BLOG_OWNER_SUB=secrets.token_hex(16),
+            GOOGLE_CLIENT_ID="isolated-check.apps.example.invalid",
+        )
+        self.files += ["-f", "compose.production-check.yaml"]
+        self.compose("build", "backend", "frontend")
+        self.db()
+        # The same image must refuse a development login in production.
+        self.env["BLOG_LOCAL_LOGIN"] = secrets.token_hex(32)
+        try:
+            self.rails("bin/rails", "runner", "exit 0", mode="production",
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as exc:
+            if b"Development authentication forbidden" not in exc.stdout + exc.stderr:
+                sys.exit("Unable to verify production login guard.")
+        else:
+            sys.exit("Unsafe production configuration accepted.")
+        finally:
+            self.env.pop("BLOG_LOCAL_LOGIN", None)
+        self.rails("bin/rails", "db:prepare", mode="production")
+        self.compose("up", "-d", "--wait", "backend", "frontend")
+        self.compose("exec", "-T", "frontend", "node", "--input-type=module",
+                     input=(ROOT / "scripts/check_production.mjs").read_bytes())
+
+    def api_schema(self):
+        output = self.compose("run", "--rm", "-T", "--no-deps", "checks",
+                              "node", "scripts/openapi.mjs", stdout=subprocess.PIPE).stdout
+        if json.loads(output).get("openapi") != "3.1.0":
+            sys.exit("Unable to generate API responses.")
+        return output
+
     def verify_web(self):
         self.compose("build", "checks", "frontend")
         self.compose("run", "--rm", "-T", "--no-deps", "checks")
+        if self.api_schema() != (ROOT / "docs/openapi.json").read_bytes():
+            sys.exit("API responses changed. Run bin/blog export-api and review the diff.")
 
     def browser(self):
         self.env["BLOG_LOCAL_LOGIN"] = secrets.token_hex(32)
@@ -93,6 +130,8 @@ class Stack:
         self.db()
         self.test("bin/rails", "db:create", "db:migrate")
         self.test("bin/rails", "zeitwerk:check")
+        self.rails("bin/rails", "runner", "spec/support/check_routes.rb", mode="test",
+                   input=(ROOT / "docs/openapi.json").read_bytes())
         self.test("bundle", "exec", "rspec")
         self.test("bundle", "exec", "rubocop")
         self.test("bundle", "exec", "brakeman", "--no-pager", "-q")
@@ -172,11 +211,16 @@ def main(action):
     if action == "enable-local":
         private_key(LOGIN_KEY)
         print("Restart with bin/blog up. Keep .local/login.key private.")
-    elif action in ("verify-backend", "audit", "verify-web", "verify-browser"):
+    elif action in ("verify-backend", "audit", "verify-web", "verify-browser", "verify-production", "export-api"):
         stack = Stack(isolated=True)
         try:
             if action == "verify-backend":
                 stack.verify_backend()
+            elif action == "export-api":
+                stack.compose("build", "checks")
+                (ROOT / "docs/openapi.json").write_bytes(stack.api_schema())
+            elif action == "verify-production":
+                stack.verify_production()
             elif action == "verify-web":
                 stack.verify_web()
             elif action == "verify-browser":
@@ -199,13 +243,13 @@ def main(action):
             stack.db()
             stack.rails("bin/rails", "db:prepare")
             stack.compose("up", "-d", "--wait", "backend", "frontend")
-            print("Blog ready at http://localhost:3000")
+            print("Local blog ready.")
         elif action == "stop":
             stack.compose("stop")
         else:
             stack.compose("ps", "--format", "{{.Service}} {{.State}} {{.Health}}")
     else:
-        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import | verify-web | verify-browser")
+        sys.exit("Usage: bin/blog up | stop | status | enable-local | verify-backend | audit | check-import | apply-import | verify-web | verify-browser | verify-production | export-api")
 
 
 if __name__ == "__main__":

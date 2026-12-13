@@ -44,3 +44,31 @@ Docker Compose v2とPython 3を使用する。リポジトリ直下から実行�
 - `bin/blog verify-browser` は一時DBと一時鍵、Rails、Next.jsの本番ビルド、Chromiumを使用する。開発用の設定や記事は引き継がない。PCとモバイルで同じ公開・閲覧手順を試験し、6種類の幅で一覧を検査する。
 - 結果はローカルの `.local/proof/blog-check-*/` に出力する。画面と操作の対応は[画面確認](ui-verification.md)、操作は[利用案内](../../UserManual.md)を参照する。CIでは失敗したときだけ合成入力の画面を14日間保存する。
 - フロントエンドの変更には frontend と browser、Railsの変更には backend と browser を選択する。共通の実行定義は両側を検査する。
+
+## 本番モードの起動
+
+`bin/blog verify-production` は開発・テスト用Gemを除いたRailsとNext.jsの本番ビルドを内部ネットワーク上で起動する。Docker Compose v2.24.4以降を使用する。ビルド時の依存取得にはネットワーク接続が必要。
+
+- テスト専用の鍵と空のDBを生成し、開発用ログインを設定した場合は起動を拒否することを確認する。実サービスとの通信やホストへのポート公開は行わない。
+- HTTPSを終端したプロキシからの転送を想定し、HSTS、Cookie、公開ページ、セッションのキャッシュ、Origin、CSRF、未認証の書き込み拒否を検証する。
+- 空の一覧APIを25回逐次取得し、応答時間の95パーセンタイルが1秒未満か確認する。負荷試験や本番の性能保証には使用しない。
+- CIではアプリ、起動定義、試験スクリプトの変更時に production ジョブで選択する。配備、証明書、外部認証、実データは検証範囲に含めない。
+
+## APIと実装の境界
+
+[契約検査](../api-reference.md)で生成した成功応答の仕様をフロントエンドとバックエンドの両方で検証する。Vitestは画面部品からのサーバー専用設定の直接参照も検査する。RSpecではアプリケーションコードの行カバレッジを集計し、80%未満を失敗とする。重要な操作と権限境界の試験は行カバレッジとは別に確認する。
+
+## 定期・手動の保守
+
+[定期検査](../../.github/workflows/scheduled-maintenance.yml)は毎週月曜12時（日本時間）にdevelopを検証する。手動実行ではdevelopと対象を選ぶ。検証結果の公開や配備は行わず、CodeQLの検出結果はリポジトリのコードスキャンへ渡す。
+
+| 選択 | 確認内容 |
+|---|---|
+| codeql | Ruby、JavaScript・TypeScript、Pythonの解析 |
+| scorecard | OpenSSF Scorecard。結果の外部公開は無効。SARIFは30日間保持 |
+| backend-performance | 隔離した本番モードの起動・権限と一覧APIの応答時間 |
+| playwright | PC・モバイルの操作、キーボード、表示幅、アクセシビリティ |
+| dependencies | Gemのアドバイザリー、npm監査とWebの検証 |
+| all | 上記すべて |
+
+[Dependabot](../../.github/dependabot.yml)は実行環境ごとの依存更新を毎週提案する。更新の自動マージは行わない。判定不能や外部サービスのエラーは対象の実行結果を確認し、検査済みとして扱わない。定期実行にはGitHub Actions、CodeQLにはリポジトリ側のコードスキャンが利用できることが必要。

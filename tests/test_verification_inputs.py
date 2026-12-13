@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from scripts.classify_verification_inputs import (
-    REQUIRED, CHECKS, changed_paths, classify, verify,
+    REQUIRED, CHECKS, changed_paths, classify, retired_paths, verify,
 )
 
 
@@ -36,7 +36,7 @@ def test_governance(name):
 
 
 def test_backend():
-    assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend", "browser"}
+    assert classify(["apps/backend/app/models/article.rb"]) == REQUIRED | {"backend", "browser", "production"}
     assert classify(["apps/backend/Gemfile.lock"]) >= {"backend", "backend_audit", "dependency_review"}
     assert classify(["compose.yaml", "bin/blog"]) >= {"backend", "backend_audit"}
     assert classify(["scripts/export_legacy.py"]) >= {"backend", "governance"}
@@ -44,10 +44,16 @@ def test_backend():
 
 
 def test_combined_app_gates():
-    assert classify(["apps/frontend/src/ui/editor.tsx"]) == REQUIRED | {"frontend", "browser"}
+    assert classify(["apps/frontend/src/ui/editor.tsx"]) == REQUIRED | {"frontend", "browser", "production"}
     assert classify(["apps/frontend/package-lock.json"]) >= {"frontend", "browser", "dependency_review"}
-    for path in ["docs/api-reference.md", "docs/authentication.md", "compose.yaml", "bin/blog"]:
+    for path in ["docs/api-reference.md", "docs/authentication.md", "docs/openapi.json", "compose.yaml", "bin/blog"]:
         assert classify([path]) >= {"backend", "frontend", "browser"}
+
+
+def test_isolated_production():
+    assert classify(["compose.production-check.yaml"]) == REQUIRED | {"production"}
+    assert classify(["scripts/check_production.mjs"]) == REQUIRED | {"production"}
+    assert "production" in classify(["bin/blog"])
 
 
 def test_scope():
@@ -75,6 +81,25 @@ def test_both_sides_of_a_rename(monkeypatch):
 def test_missing_base_is_not_an_empty_diff():
     with pytest.raises(ValueError):
         changed_paths("", "a"*40)
+
+
+def test_only_deleted_original_paths_select_full_retirement_gates(monkeypatch):
+    def run(argv, **kwargs):
+        assert kwargs["check"]
+        if argv[1] == "diff":
+            assert "--diff-filter=D" in argv
+            data = b"Gemfile\0config.ru\0yarn.lock\0app/old.rb\0unknown.txt\0"
+        else:
+            assert argv[1] == "ls-tree"
+            data = b"app/old.rb\0app/live.rb\0"
+        return subprocess.CompletedProcess(argv, 0, stdout=data)
+    monkeypatch.setattr(subprocess, "run", run)
+    retired = retired_paths("a"*40, "b"*40)
+    assert retired == {"app/old.rb"}
+    assert classify(["app/old.rb"], retired=retired) == REQUIRED | CHECKS - {"dependency_review"}
+    for name in ["app/new.rb", "app/live.rb", "unknown.txt"]:
+        with pytest.raises(ValueError):
+            classify([name], retired=retired)
 
 
 def test_partial_results_block():

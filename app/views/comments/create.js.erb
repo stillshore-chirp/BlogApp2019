@@ -1,4 +1,0 @@
-$('#comment-poster').
-  html('<%= j(render "comments/comment_form_post", article: @comment.article, comment: @comment ) %>');
-$('#comments-list-<%= @article.id %>').
-  html('<%= j(render "comments/comments_list", comments: @comments, comment: @comment ) %>');
