@@ -1,6 +1,6 @@
 class LikesController < ApplicationController
   def create
-    article = Article.find(params[:article_id])
+    article = Article.published.find(params[:article_id])
     current_owner.likes.find_or_create_by!(article:)
     head :no_content
   end

@@ -76,6 +76,8 @@ export const detail = base.extend({
   body: z.string().optional(),
   lock_version: count.optional(),
   liked: z.boolean().optional(),
+  publication: z.enum(["published", "private", "draft"]).optional(),
+  pending_tags: z.array(z.string()).optional(),
 });
 export type Summary = z.infer<typeof summary>;
 export type Detail = z.infer<typeof detail>;

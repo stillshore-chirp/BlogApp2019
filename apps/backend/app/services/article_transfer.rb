@@ -18,7 +18,7 @@ class ArticleTransfer
       ids.uniq == ids && ids.all? { |id| id.is_a?(Integer) && id.between?(1, 2**53 - 1) }
 
     Article.transaction do
-      articles = owner.articles.where(id: ids).order(:created_at, :id).lock.to_a
+      articles = owner.articles.published.where(id: ids).order(:created_at, :id).lock.to_a
       raise Attribution unless articles.size == ids.size
       raise TooLarge if Comment.where(article_id: ids).count > MAX_COMMENTS
 

@@ -1,6 +1,6 @@
 class CommentsController < ApplicationController
   def create
-    article = Article.find(params[:article_id])
+    article = Article.published.find(params[:article_id])
     comment = article.comments.create!(user: current_owner, content: params.expect(comment: [ :content ])[:content])
     render json: comment.public_comment, status: :created
   end

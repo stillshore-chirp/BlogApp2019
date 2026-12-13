@@ -1209,6 +1209,20 @@
           },
           "liked": {
             "type": "boolean"
+          },
+          "publication": {
+            "type": "string",
+            "enum": [
+              "published",
+              "private",
+              "draft"
+            ]
+          },
+          "pending_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

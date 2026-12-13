@@ -292,4 +292,101 @@ RSpec.describe "Blog", type: :request do
     2.times { urls.each { |url| delete url, headers: csrf } }
     expect([ Like.count, Relationship.count ]).to eq([ 0, 0 ])
   end
+
+  it "retains incomplete drafts privately and dates them on first publication only" do
+    sign_in
+    post "/api/articles", params: { article: { publication: "draft", tag_list: "準備中", body: "書きかけ" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    draft = Article.sole
+    expect(json).to include("title" => "", "publication" => "draft", "pending_tags" => [ "準備中" ])
+    expect(Tag.count).to eq(0)
+    get "/api/articles", params: { collection: "draft" }
+    expect(json["items"].pluck("id")).to eq([ draft.id ])
+    get "/api/articles"
+    expect(json["total"]).to eq(0)
+    url = "/api/articles/#{draft.id}"
+    patch url, params: { article: { publication: "published", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect(draft.reload.publication).to eq("draft")
+    travel 10.minutes
+    patch url, params: { article: { title: "完成", publication: "published", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(draft.reload.created_at).to be_within(1.second).of(Time.current)
+    first = draft.created_at
+    expect(draft.tags.pluck(:name)).to eq([ "準備中" ])
+    %w[private published].each do |state|
+      travel 1.minute
+      patch url, params: { article: { publication: state, lock_version: draft.lock_version } }, headers: csrf, as: :json
+      expect(draft.reload.publication).to eq(state)
+      expect(draft.created_at).to eq(first)
+    end
+    patch url, params: { article: { publication: "draft", lock_version: draft.lock_version } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+  end
+
+  it "limits new tags without discarding legacy tags or silently accepting invalid visibility" do
+    sign_in
+    fields = { title: "記録", body: "本文", tag_list: "1,2,3,4,5,6" }
+    post "/api/articles", params: { article: fields }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    expect(Article.count).to eq(0)
+    fields[:tag_list] = "1,2,3,4,5、5"
+    post "/api/articles", params: { article: fields.merge(publication: [ "draft" ]) }, headers: csrf, as: :json
+    expect(response).to have_http_status(:bad_request)
+    post "/api/articles", params: { article: fields }, headers: csrf, as: :json
+    expect(response).to have_http_status(:created)
+    item = Article.sole
+    item.tags << Tag.create!(name: "移行")
+    patch "/api/articles/#{item.id}", params: { article: { lock_version: 0, tag_list: "1,2,3,4,5,移行", title: "変更" } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(item.reload.tags.count).to eq(6)
+  end
+
+  it "restricts unpublished entries, associated records and images across every public surface" do
+    sign_in
+    image = Rack::Test::UploadedFile.new(StringIO.new(Vips::Image.black(48, 24).pngsave_buffer), "image/png", original_filename: "cover.png")
+    post "/api/articles", params: { article: { title: "合成タイトル", body: "確認本文", image:, update_note: true } }, headers: csrf
+    expect(response).to have_http_status(:created)
+    item = Article.sole
+    item.comments.create!(content: "合成コメント", user: author)
+    item.likes.create!(user: author)
+    url = "/api/articles/#{item.id}"
+    photo = "/api/images/#{item.image_id}"
+    get photo
+    expect(Vips::Image.webpload_buffer(response.body).width).to eq(48)
+    patch url, params: { article: { publication: "private", tag_list: "新規の分類", lock_version: 0 } }, headers: csrf, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(json["publication"]).to eq("private")
+    expect(item.reload.comments.count).to eq(1)
+    get photo
+    expect(response.media_type).to eq("image/webp")
+    post "/api/article_exports", params: { article_ids: [ item.id ] }, headers: csrf, as: :json
+    expect(response).to have_http_status(422)
+    get "/api/articles", params: { collection: "private" }
+    expect(json["total"]).to eq(1)
+    Session.update_all(expires_at: 1.minute.ago)
+    [ url, photo ].each do |path|
+      get path
+      expect(response).to have_http_status(:not_found)
+    end
+    get "/api/articles", params: { collection: "private" }
+    expect(response).to have_http_status(:unauthorized)
+    get "/api/users/#{author.id}"
+    expect(json).to include("comment_count" => 0, "like_count" => 0, "comments" => [])
+    get "/api/users/#{item.user_id}"
+    expect(json["article_count"]).to eq(0)
+    get "/api/users"
+    expect(json["items"].sum { |person| person["article_count"] }).to eq(0)
+    get "/api/articles", params: { q: "合成", liked_by: author.id }
+    expect(json["total"]).to eq(0)
+    get "/api/sidebar"
+    expect(json.values).to all(be_empty)
+    get "/api/tags"
+    expect(json["total"]).to eq(0)
+    reset!
+    get url
+    expect(response).to have_http_status(:not_found)
+    get photo
+    expect(response).to have_http_status(:not_found)
+  end
 end
