@@ -1,4 +1,4 @@
-FROM ruby:4.0.10-slim-bookworm@sha256:5ac6b9f959a3356af5fc4f6a80a30106d99fd51785633f8a365be73cbe84e199 AS deps
+FROM ruby:4.0.10-slim-bookworm@sha256:dc55d62d20a2260a19b16a2a74d12ee2adff854401b132ed3e4d44b15f0d1662 AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev pkg-config ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN gem install --no-document bundler:4.1.2
 WORKDIR /app
@@ -7,7 +7,7 @@ COPY Gemfile Gemfile.lock ./
 ARG BUNDLE_WITHOUT=""
 RUN bundle install --jobs 3
 
-FROM ruby:4.0.10-slim-bookworm@sha256:5ac6b9f959a3356af5fc4f6a80a30106d99fd51785633f8a365be73cbe84e199 AS runtime
+FROM ruby:4.0.10-slim-bookworm@sha256:dc55d62d20a2260a19b16a2a74d12ee2adff854401b132ed3e4d44b15f0d1662 AS runtime
 ARG PATCH_DATE
 RUN apt-get -o APT::Update::Error-Mode=any update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
